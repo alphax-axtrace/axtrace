@@ -59,11 +59,26 @@ import type {
   QuickLoadEmploymentFilter,
   QuickLoadFilters,
   QuickLoadOutletGroup,
+  QuickLoadWorker,
 } from "./types";
+import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
 
 type QuickLoadOption = {
   id: string;
   name: string;
+
+  searchText?: string;
+
+  employmentType?: string;
+  assignmentMode?: string;
+  permitType?: string;
+
+  school?: string;
+  employer?: string;
+  address?: string;
+
+  skills?: string[];
+  preferredLocations?: string[];
 };
 
 type QuickLoadToolbarVariant = "runtime" | "plan";
@@ -72,7 +87,7 @@ type QuickLoadToolbarProps = {
   variant?: QuickLoadToolbarVariant;
 
   filters?: QuickLoadFilters;
-  workers?: QuickLoadOption[];
+  workers?: QuickLoadWorker[];
   outlets?: QuickLoadOption[];
   outletGroups?: QuickLoadOutletGroup[];
   onChange?: (next: QuickLoadFilters) => void;
@@ -91,14 +106,16 @@ type QuickLoadToolbarProps = {
   onCopyPreviousWeekAll?: () => void;
   copyPreviousWeekAllLoading?: boolean;
   copyPreviousWeekAllDisabled?: boolean;
+  tenantId?: string;
 };
 
 type MultiSelectDropdownProps = {
   label: string;
   allLabel: string;
   selectedIds: string[];
-  options: QuickLoadOption[];
+  options: Array<QuickLoadOption | QuickLoadWorker>;
   onChange: (nextIds: string[]) => void;
+  tenantId?: string;
 };
 
 function normalizeSelection(nextIds: string[]): string[] {
@@ -114,12 +131,14 @@ function normalizeSelection(nextIds: string[]): string[] {
 function getSummaryLabel(
   allLabel: string,
   selectedIds: string[],
-  options: QuickLoadOption[]
+  options: QuickLoadOption[],
 ): string {
   if (selectedIds.includes("all")) return allLabel;
 
   if (selectedIds.length === 1) {
-    return options.find((option) => option.id === selectedIds[0])?.name || allLabel;
+    return (
+      options.find((option) => option.id === selectedIds[0])?.name || allLabel
+    );
   }
 
   return `${selectedIds.length} selected`;
@@ -130,6 +149,7 @@ function MultiSelectDropdown({
   allLabel,
   selectedIds,
   options,
+  tenantId = "default",
   onChange,
 }: MultiSelectDropdownProps) {
   const { t } = useI18n();
@@ -162,21 +182,52 @@ function MultiSelectDropdown({
         const selected =
           !selectedIds.includes("all") && selectedIds.includes(option.id);
 
-        // Always show selected workers, even during search
-        if (selected) return true;
+        if (selected) {
+          return true;
+        }
 
-        if (!q) return true;
+        if (!q) {
+          return true;
+        }
 
-        return option.name.toLowerCase().includes(q);
+        const searchableText = (option.searchText || option.name).toLowerCase();
+
+        return searchableText.includes(q);
       })
       .sort((a, b) => {
         const aSelected =
           !selectedIds.includes("all") && selectedIds.includes(a.id);
+
         const bSelected =
           !selectedIds.includes("all") && selectedIds.includes(b.id);
 
-        if (aSelected && !bSelected) return -1;
-        if (!aSelected && bSelected) return 1;
+        if (aSelected && !bSelected) {
+          return -1;
+        }
+
+        if (!aSelected && bSelected) {
+          return 1;
+        }
+
+        const employerCompare = (a.employer || "").localeCompare(
+          b.employer || "",
+        );
+        if (employerCompare !== 0) return employerCompare;
+
+        const employmentCompare = (a.employmentType || "").localeCompare(
+          b.employmentType || "",
+        );
+        if (employmentCompare !== 0) return employmentCompare;
+
+        const assignmentCompare = (a.assignmentMode || "").localeCompare(
+          b.assignmentMode || "",
+        );
+        if (assignmentCompare !== 0) return assignmentCompare;
+
+        const permitCompare = (a.permitType || "").localeCompare(
+          b.permitType || "",
+        );
+        if (permitCompare !== 0) return permitCompare;
 
         return a.name.localeCompare(b.name);
       });
@@ -223,8 +274,7 @@ function MultiSelectDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-9 z-[60] w-[280px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
-
+        <div className="absolute left-0 top-9 z-[60] w-[500px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
           {/* HEADER */}
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500">
@@ -263,8 +313,7 @@ function MultiSelectDropdown({
 
             {filteredOptions.map((option) => {
               const selected =
-                !selectedIds.includes("all") &&
-                selectedIds.includes(option.id);
+                !selectedIds.includes("all") && selectedIds.includes(option.id);
 
               return (
                 <button
@@ -273,7 +322,15 @@ function MultiSelectDropdown({
                   onClick={() => toggleId(option.id)}
                   className="flex w-full items-center justify-between px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-900"
                 >
-                  <span className="truncate">{option.name}</span>
+                  <span
+                    className="min-w-0 flex-1 truncate text-left"
+                    title={option.id}
+                  >
+                    {buildQuickLoadWorkerDisplayLabel(
+                      option as QuickLoadWorker,
+                      tenantId,
+                    )}
+                  </span>
                   {selected && "✓"}
                 </button>
               );
@@ -287,7 +344,7 @@ function MultiSelectDropdown({
 
 export function QuickLoadToolbar({
   variant = "runtime",
-
+  tenantId = "default",
   filters,
   workers = [],
   outlets = [],
@@ -311,7 +368,9 @@ export function QuickLoadToolbar({
   const { t } = useI18n();
 
   const resolvedStartDate =
-    startDate ?? filters?.weekStartDate ?? normalizeToSchedulerWeekStart(new Date().toISOString().slice(0, 10));
+    startDate ??
+    filters?.weekStartDate ??
+    normalizeToSchedulerWeekStart(new Date().toISOString().slice(0, 10));
 
   const weekStartDate = normalizeToSchedulerWeekStart(resolvedStartDate);
   const weekEndDate = endDate ?? getWeekEndDate(weekStartDate);
@@ -369,29 +428,27 @@ export function QuickLoadToolbar({
           ›
         </button>
 
-        {variant === "plan" &&
-          onSearchChange &&
-          searchValue !== undefined && (
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                value={searchValue ?? ""}
-                onChange={(event) => onSearchChange(event.target.value)}
-                placeholder="Search worker / outlet / ID..."
-                className="h-8 w-full min-w-[180px] rounded-md border border-slate-200 bg-white pl-7 pr-7 text-xs font-semibold text-slate-700 outline-none hover:bg-slate-50 focus:border-blue-300 sm:w-[220px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              />
+        {variant === "plan" && onSearchChange && searchValue !== undefined && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              value={searchValue ?? ""}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search worker / outlet / ID..."
+              className="h-8 w-full min-w-[180px] rounded-md border border-slate-200 bg-white pl-7 pr-7 text-xs font-semibold text-slate-700 outline-none hover:bg-slate-50 focus:border-blue-300 sm:w-[220px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            />
 
-              {!!searchValue && onSearchReset && (
-                <button
-                  type="button"
-                  onClick={onSearchReset}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          )}
+            {!!searchValue && onSearchReset && (
+              <button
+                type="button"
+                onClick={onSearchReset}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
         {filters && (
           <>
@@ -400,6 +457,7 @@ export function QuickLoadToolbar({
               allLabel={t("scheduler.quickload.allWorkers")}
               selectedIds={filters.workerIds}
               options={workers}
+              tenantId={tenantId}
               onChange={(workerIds) => updateFilter({ workerIds })}
             />
 
@@ -408,13 +466,16 @@ export function QuickLoadToolbar({
               allLabel={t("scheduler.quickload.allOutlets")}
               selectedIds={filters.outletIds}
               options={outlets}
+              tenantId={tenantId}
               onChange={(outletIds) => updateFilter({ outletIds })}
             />
 
             <ToggleChip
               label={t("scheduler.quickload.availability")}
               checked={filters.showAvailability ?? false}
-              onChange={(showAvailability) => updateFilter({ showAvailability })}
+              onChange={(showAvailability) =>
+                updateFilter({ showAvailability })
+              }
             />
 
             {variant === "runtime" && (
@@ -433,14 +494,21 @@ export function QuickLoadToolbar({
                   value={filters.employmentFilter ?? "all"}
                   onChange={(event) =>
                     updateFilter({
-                      employmentFilter: event.target.value as QuickLoadEmploymentFilter,
+                      employmentFilter: event.target
+                        .value as QuickLoadEmploymentFilter,
                     })
                   }
                   className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
-                  <option value="all">{t("scheduler.quickload.employmentAll")}</option>
-                  <option value="full_time">{t("scheduler.quickload.employmentFullTime")}</option>
-                  <option value="part_time">{t("scheduler.quickload.employmentPartTime")}</option>
+                  <option value="all">
+                    {t("scheduler.quickload.employmentAll")}
+                  </option>
+                  <option value="full_time">
+                    {t("scheduler.quickload.employmentFullTime")}
+                  </option>
+                  <option value="part_time">
+                    {t("scheduler.quickload.employmentPartTime")}
+                  </option>
                 </select>
 
                 <select
@@ -455,9 +523,15 @@ export function QuickLoadToolbar({
                   }
                   className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
-                  <option value="all">{t("scheduler.quickload.responseAll")}</option>
-                  <option value="responded">{t("scheduler.quickload.responseResponded")}</option>
-                  <option value="no_response">{t("scheduler.quickload.responseNoResponse")}</option>
+                  <option value="all">
+                    {t("scheduler.quickload.responseAll")}
+                  </option>
+                  <option value="responded">
+                    {t("scheduler.quickload.responseResponded")}
+                  </option>
+                  <option value="no_response">
+                    {t("scheduler.quickload.responseNoResponse")}
+                  </option>
                 </select>
               </>
             )}
@@ -533,7 +607,10 @@ function GroupedOutletDropdown({
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
         setOpen(false);
       }
     }
@@ -544,7 +621,7 @@ function GroupedOutletDropdown({
 
   const outletById = useMemo(
     () => new Map(outlets.map((outlet) => [outlet.id, outlet])),
-    [outlets]
+    [outlets],
   );
 
   const summary = selectedIds.includes("all")
@@ -608,7 +685,9 @@ function GroupedOutletDropdown({
       {open && (
         <div className="absolute left-0 top-9 z-[80] w-[360px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">{label}</span>
+            <span className="text-xs font-semibold text-slate-500">
+              {label}
+            </span>
             {!selectedIds.includes("all") && (
               <button
                 type="button"
@@ -638,7 +717,9 @@ function GroupedOutletDropdown({
             </button>
 
             {filteredGroups.map((group) => {
-              const companyOutletIds = group.brands.flatMap((brand) => brand.outletIds);
+              const companyOutletIds = group.brands.flatMap(
+                (brand) => brand.outletIds,
+              );
 
               return (
                 <div key={group.company} className="mt-2">
@@ -647,17 +728,24 @@ function GroupedOutletDropdown({
                     onClick={() => toggleIds(companyOutletIds)}
                     className="flex w-full items-center justify-between rounded-md bg-slate-50 px-2 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    <span>{group.company} ({companyOutletIds.length})</span>
+                    <span>
+                      {group.company} ({companyOutletIds.length})
+                    </span>
                   </button>
 
                   {group.brands.map((brand) => (
-                    <div key={`${group.company}-${brand.brand}`} className="mt-1">
+                    <div
+                      key={`${group.company}-${brand.brand}`}
+                      className="mt-1"
+                    >
                       <button
                         type="button"
                         onClick={() => toggleIds(brand.outletIds)}
                         className="flex w-full items-center justify-between rounded-md px-4 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"
                       >
-                        <span>{brand.brand} ({brand.outletIds.length})</span>
+                        <span>
+                          {brand.brand} ({brand.outletIds.length})
+                        </span>
                       </button>
 
                       {brand.outletIds.map((outletId) => {

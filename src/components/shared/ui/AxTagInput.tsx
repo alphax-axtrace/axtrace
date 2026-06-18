@@ -18,6 +18,7 @@ type AxTagInputProps = {
   onChange: (nextValue: string[]) => void;
   dropdownClassName?: string;
   dropdownPlacement?: "top" | "bottom";
+  density?: "default" | "inline";
 };
 
 function normalizeTagValue(value: string): string {
@@ -52,14 +53,28 @@ export function AxTagInput({
   onChange,
   dropdownClassName = "max-h-56",
   dropdownPlacement = "bottom",
+  density = "default",
 }: AxTagInputProps) {
   const [draft, setDraft] = useState("");
   const [isFocused, setIsFocused] = useState(false);
+  const isInline = density === "inline";
 
   const selectedValues = useMemo(() => {
     return dedupeTagValues(value);
   }, [value]);
 
+  const optionLabelByValue = useMemo(() => {
+    return new Map(
+      options.map((option) => [
+        option.value.trim().toLowerCase(),
+        option.label,
+      ]),
+    );
+  }, [options]);
+
+  function getDisplayLabel(value: string): string {
+    return optionLabelByValue.get(value.trim().toLowerCase()) ?? value;
+  }
   const filteredOptions = useMemo(() => {
     const normalizedDraft = draft.trim().toLowerCase();
 
@@ -108,20 +123,31 @@ export function AxTagInput({
     <div className="relative">
       <div
         className={[
-          "rounded-2xl border px-3.5 py-3 transition",
+          isInline ? "rounded-xl px-2 py-1" : "rounded-2xl px-3.5 py-3",
+          "border transition",
           disabled
             ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-            : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40",
+            : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40",
         ].join(" ")}
       >
         <div className="flex flex-wrap gap-2">
           {selectedValues.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
+              className={[
+                "inline-flex max-w-full items-center border border-blue-200 bg-blue-50 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300",
+                isInline
+                  ? "gap-1 rounded-lg px-2 py-0.5"
+                  : "gap-2 rounded-2xl px-3 py-1.5",
+              ].join(" ")}
             >
-              <span className="truncate" title={item}>
-                {item}
+              <span
+                className={
+                  isInline ? "max-w-[92px] truncate" : "max-w-[160px] truncate"
+                }
+                title={item}
+              >
+                {getDisplayLabel(item)}
               </span>
 
               <button
@@ -170,7 +196,16 @@ export function AxTagInput({
                 removeValue(selectedValues[selectedValues.length - 1]);
               }
             }}
-            className="min-w-[160px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+            className={[
+              isInline
+                ? selectedValues.length > 0
+                  ? "min-w-[24px] py-0 text-xs"
+                  : "min-w-[72px] py-0 text-xs"
+                : selectedValues.length > 0
+                  ? "min-w-[40px] py-1 text-sm"
+                  : "min-w-[160px] py-1 text-sm",
+              "flex-1 bg-transparent px-1 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500",
+            ].join(" ")}
             placeholder={selectedValues.length === 0 ? placeholder : ""}
           />
         </div>

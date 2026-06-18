@@ -13,12 +13,47 @@ import type {
 type RawWorker = {
   id?: string;
   worker_id?: string;
+  workerId?: string;
+
+  worker_code?: string;
+  workerCode?: string;
+
   name?: string;
   worker_name?: string;
+  workerName?: string;
+  worker_person_name?: string;
+
   worker_type?: string;
+  workerType?: string;
   type?: string;
+  employment_type?: string;
+  employmentType?: string;
+
+  assignment_mode?: string;
+  assignmentMode?: string;
+
+  permit_type?: string;
+  permitType?: string;
+
+  school?: string;
+  employer?: string;
+  address?: string;
+  referral?: string;
+
+  payment_type?: string;
+  paymentType?: string;
+
+  preferred_location?: string;
+  preferredLocation?: string;
+  preferred_locations?: string[];
+  preferredLocations?: string[];
+
+  skills?: string[];
+
   active?: boolean;
+
   worker_display_label?: string;
+  workerDisplayLabel?: string;
   planning_label?: string;
   display_label?: string;
 
@@ -96,6 +131,53 @@ function normalizeWorkerKey(value: string): string {
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .replace(/_+/g, "_");
+}
+
+function textList(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+
+  return values.map((value) => text(value)).filter(Boolean);
+}
+
+function buildWorkerSearchText(worker: RawWorker): string {
+  return [
+    text(worker.worker_id),
+    text(worker.workerId),
+    text(worker.id),
+    text(worker.worker_code),
+    text(worker.workerCode),
+    text(worker.worker_name),
+    text(worker.workerName),
+    text(worker.worker_person_name),
+    text(worker.name),
+    text(worker.worker_type),
+    text(worker.workerType),
+    text(worker.type),
+    text(worker.employment_type),
+    text(worker.employmentType),
+    text(worker.assignment_mode),
+    text(worker.assignmentMode),
+    text(worker.permit_type),
+    text(worker.permitType),
+    text(worker.school),
+    text(worker.employer),
+    text(worker.address),
+    text(worker.referral),
+    text(worker.payment_type),
+    text(worker.paymentType),
+    text(worker.preferred_location),
+    text(worker.preferredLocation),
+    text(worker.planning_label),
+    text(worker.worker_display_label),
+    text(worker.workerDisplayLabel),
+    text(worker.display_label),
+    ...textList(worker.preferred_locations),
+    ...textList(worker.preferredLocations),
+    ...textList(worker.skills),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
 }
 
 function isSoftDeleted(slot: RawSlot): boolean {
@@ -334,26 +416,113 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
   return rawWorkers
     .map((worker) => {
       const id = text(worker.worker_id) || text(worker.id);
-      const name = text(worker.worker_name) || text(worker.name) || id;
+      const name =
+        text(worker.worker_name) ||
+        text(worker.worker_person_name) ||
+        text(worker.name) ||
+        id;
 
+      const label =
+        text(worker.planning_label) ||
+        text(worker.worker_display_label) ||
+        text(worker.display_label) ||
+        name;
+
+      const derivedDetails = deriveWorkerSearchDetails(worker);
       return {
         id,
         name,
-        label:
-          text(worker.planning_label) ||
-          text(worker.worker_display_label) ||
-          text(worker.display_label) ||
-          name,
+        label,
 
-        workerType: text(worker.worker_type) || text(worker.type),
+        workerType:
+          text(worker.worker_type) ||
+          text(worker.type) ||
+          text(worker.employment_type),
 
         preferredLanguage:
           text(worker.preferredLanguage) || text(worker.preferred_language),
 
+        preferred_language:
+          text(worker.preferred_language) || text(worker.preferredLanguage),
+
         active: worker.active !== false,
+
+        workerCode: text(worker.worker_code) || text(worker.workerCode),
+        employmentType:
+          text(worker.employment_type) ||
+          text(worker.employmentType) ||
+          derivedDetails.employmentType,
+        assignmentMode:
+          text(worker.assignment_mode) ||
+          text(worker.assignmentMode) ||
+          derivedDetails.assignmentMode,
+        permitType:
+          text(worker.permit_type) ||
+          text(worker.permitType) ||
+          derivedDetails.permitType,
+        school: text(worker.school),
+        employer: text(worker.employer) || derivedDetails.employer,
+        address: text(worker.address),
+        referral: text(worker.referral),
+        paymentType: text(worker.payment_type) || text(worker.paymentType),
+        preferredLocation:
+          text(worker.preferred_location) || text(worker.preferredLocation),
+        preferredLocations: [
+          ...textList(worker.preferred_locations),
+          ...textList(worker.preferredLocations),
+        ],
+        skills: textList(worker.skills),
+        searchText: buildWorkerSearchText(worker),
       };
     })
     .filter((worker) => worker.id);
+}
+
+function deriveWorkerSearchDetails(worker: RawWorker): {
+  employmentType: string;
+  assignmentMode: string;
+  permitType: string;
+  employer: string;
+} {
+  const source = [
+    text(worker.worker_id),
+    text(worker.workerId),
+    text(worker.id),
+    text(worker.worker_name),
+    text(worker.workerName),
+    text(worker.name),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toUpperCase();
+
+  const employmentType =
+    source.includes("_FT_") || source.startsWith("FT_")
+      ? "FT"
+      : source.includes("_PT_") || source.startsWith("PT_")
+        ? "PT"
+        : "";
+
+  const assignmentMode =
+    source.includes("FLOATER") || source.includes("FLOAT") ? "FLOATER" : "";
+
+  const permitTypes = ["TWP", "WP", "LOC", "SP", "EP", "PR", "LTVP", "HSS"];
+  const permitType =
+    permitTypes.find((permit) =>
+      new RegExp(`(^|[_\\s-])${permit}([_\\s-]|$)`).test(source),
+    ) || "";
+  const employer =
+    source
+      .split(/[_\s-]+/)
+      .find((part) =>
+        ["DA", "IFM", "IHM", "IS", "OCD", "LOKAL"].includes(part),
+      ) || "";
+  return {
+    employmentType,
+    assignmentMode,
+    permitType,
+    employer,
+  };
 }
 
 function normalizeOutletLookupKey(value: unknown): string {

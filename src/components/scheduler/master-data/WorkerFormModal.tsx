@@ -43,22 +43,11 @@
 import { Check, ChevronDown, Lock, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
-import type {
-  FixedAssignmentSlot,
-} from "./workerFixedAssignmentTypes";
+import type { FixedAssignmentSlot } from "./workerFixedAssignmentTypes";
 import { WorkerFixedAssignmentSection } from "./WorkerFixedAssignmentSection";
+import { getSchedulerTenantConfig } from "./schedulerTenantConfig";
+import { AxTagInput } from "@/components/shared/ui/AxTagInput";
 export type SchedulerWorkerReliability = "good" | "warning" | "risk";
-
-type SkillCode =
-  | "DW"
-  | "KH"
-  | "CC"
-  | "GW";
-
-type SkillSuggestion = {
-  code: SkillCode;
-  label: string;
-};
 
 export type SchedulerWorkerRow = {
   workerId: string;
@@ -176,32 +165,8 @@ function normalizeLocationLabel(value: string): string {
   return value.trim().replace(/\s+/g, " ").toUpperCase();
 }
 
-function normalizeSkillLabel(value: string): string {
-  const normalized = value.trim().replace(/\s+/g, " ");
-  if (!normalized) return "";
-
-  const directCode = normalized.toUpperCase();
-  if (directCode in SKILL_MAP) {
-    return directCode;
-  }
-
-  const lowerNormalized = normalized.toLowerCase();
-  const mappedEntry = Object.entries(SKILL_MAP).find(
-    ([, label]) => label.toLowerCase() === lowerNormalized
-  );
-
-  if (mappedEntry) {
-    return mappedEntry[0];
-  }
-
-  return normalized
-    .split(" ")
-    .map((part) =>
-      part.length > 0
-        ? `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}`
-        : part
-    )
-    .join(" ");
+function normalizeSkillCode(value: string): string {
+  return value.trim().replace(/\s+/g, "_").toUpperCase();
 }
 
 function dedupeLocations(values: string[]): string[] {
@@ -224,13 +189,12 @@ function dedupeSkills(values: string[]): string[] {
   const result: string[] = [];
 
   for (const value of values) {
-    const normalized = normalizeSkillLabel(value);
+    const normalized = normalizeSkillCode(value);
     if (!normalized) continue;
 
-    const key = normalized.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(normalized)) continue;
 
-    seen.add(key);
+    seen.add(normalized);
     result.push(normalized);
   }
 
@@ -257,9 +221,7 @@ function getEmploymentShort(value: string): string {
 
 function buildSuggestedWorkerId(form: WorkerFormState): string {
   const assignmentSegment =
-    form.assignmentMode === "FLOATER"
-      ? form.assignmentMode
-      : "";
+    form.assignmentMode === "FLOATER" ? form.assignmentMode : "";
 
   return [
     form.employer,
@@ -326,28 +288,6 @@ export const PERMIT_TYPE_TITLES: Record<string, string> = {
   LTVP: "Long-Term Visit Pass",
   HSS: "Household Services Scheme",
 };
-const EMPLOYER_SUGGESTIONS = ["DA", "IFM", "IHM"];
-const PAYMENT_TYPE_SUGGESTIONS = [
-  "Cash",
-  "Bank",
-  "Payroll",
-  "GIRO",
-];
-const SCHOOL_SUGGESTIONS = ["AAC", "LSBF", "SSTC", "Kaplan", "MDIS", "NA"];
-
-const SKILL_MAP: Record<SkillCode, string> = {
-  DW: "Dishwashing",
-  KH: "Kitchen Helper",
-  CC: "Coffeeshop Cleaning",
-  GW: "Glass Washing",
-};
-
-const SKILL_SUGGESTIONS: SkillSuggestion[] = [
-  { code: "DW", label: "Dishwashing" },
-  { code: "KH", label: "Kitchen Helper" },
-  { code: "CC", label: "Coffeeshop Cleaning" },
-  { code: "GW", label: "Glass Washing" },
-];
 
 export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
   const preferredLocations = dedupeLocations(worker.preferredLocations ?? []);
@@ -379,13 +319,9 @@ export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
     // PAY-001 Worker Salary Profile MVP
     payType: worker.payType || "",
     hourlyRate:
-      typeof worker.hourlyRate === "number"
-        ? String(worker.hourlyRate)
-        : "",
+      typeof worker.hourlyRate === "number" ? String(worker.hourlyRate) : "",
     dailyRate:
-      typeof worker.dailyRate === "number"
-        ? String(worker.dailyRate)
-        : "",
+      typeof worker.dailyRate === "number" ? String(worker.dailyRate) : "",
     monthlySalary:
       typeof worker.monthlySalary === "number"
         ? String(worker.monthlySalary)
@@ -410,7 +346,7 @@ export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
 }
 
 export function buildReliabilityFromStatus(
-  status: string
+  status: string,
 ): SchedulerWorkerReliability {
   return status === "active" ? "good" : "risk";
 }
@@ -427,6 +363,7 @@ type WorkerOutletOption = {
   shifts?: WorkerOutletShiftOption[];
 };
 type WorkerFormModalProps = {
+  tenantId: string;
   isOpen: boolean;
   mode: WorkerFormMode;
   form: WorkerFormState;
@@ -436,7 +373,7 @@ type WorkerFormModalProps = {
   onSave: () => void;
   onChange: <K extends keyof WorkerFormState>(
     key: K,
-    value: WorkerFormState[K]
+    value: WorkerFormState[K],
   ) => void;
 };
 
@@ -445,12 +382,6 @@ type PreferredLocationsTagInputProps = {
   disabled?: boolean;
   outletOptions?: WorkerOutletOption[];
   onChange: (nextValue: string, primaryLocation: string) => void;
-};
-
-type SkillsTagInputProps = {
-  value: string;
-  disabled?: boolean;
-  onChange: (nextValue: string) => void;
 };
 
 type SelectWithAddProps = {
@@ -481,8 +412,7 @@ function inputClassName(disabled = false): string {
   ].join(" ");
 }
 
-const fieldStackClassName =
-  "flex flex-col gap-1.5";
+const fieldStackClassName = "flex flex-col gap-1.5";
 
 function textareaClassName(disabled = false): string {
   return [
@@ -518,9 +448,7 @@ function FieldLabel({
     <div className="flex items-center justify-between gap-3">
       <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-600">
         {children}
-        {required && (
-          <span className="ml-1 text-red-500">*</span>
-        )}
+        {required && <span className="ml-1 text-red-500">*</span>}
       </span>
       {hint ? (
         <span className="text-[10px] text-slate-400 dark:text-slate-500">
@@ -550,11 +478,7 @@ function SectionHeader({
   );
 }
 
-function FieldShell({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function FieldShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-slate-50/70 p-2 dark:bg-slate-900/40">
       {children}
@@ -576,7 +500,7 @@ function SelectWithAdd({
 
   const normalizedSuggestions = useMemo(() => {
     return Array.from(
-      new Set(suggestions.map((item) => item.trim()).filter(Boolean))
+      new Set(suggestions.map((item) => item.trim()).filter(Boolean)),
     );
   }, [suggestions]);
 
@@ -628,10 +552,7 @@ function SelectWithAdd({
             </option>
           ))}
           {customSelectedValue ? (
-            <option
-              value={customSelectedValue}
-              title={customSelectedValue}
-            >
+            <option value={customSelectedValue} title={customSelectedValue}>
               {customSelectedValue}
             </option>
           ) : null}
@@ -706,12 +627,13 @@ function PreferredLocationsTagInput({
   const filteredSuggestions = useMemo(() => {
     const normalizedDraft = draft.trim().toLowerCase();
 
-    const options = outletOptions.length > 0
-      ? outletOptions
-      : PREFERRED_LOCATION_SUGGESTIONS.map((location) => ({
-        id: location,
-        label: location,
-      }));
+    const options =
+      outletOptions.length > 0
+        ? outletOptions
+        : PREFERRED_LOCATION_SUGGESTIONS.map((location) => ({
+            id: location,
+            label: location,
+          }));
 
     return options
       .filter((option) => {
@@ -741,16 +663,19 @@ function PreferredLocationsTagInput({
   }
 
   const showDropdown =
-    !disabled && isFocused && (filteredSuggestions.length > 0 || draft.trim().length > 0);
+    !disabled &&
+    isFocused &&
+    (filteredSuggestions.length > 0 || draft.trim().length > 0);
 
   return (
     <div className="space-y-3">
       <div className="relative">
         <div
-          className={`rounded-2xl border px-3.5 py-3 transition ${disabled
-            ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-            : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
-            }`}
+          className={`rounded-2xl border px-3.5 py-3 transition ${
+            disabled
+              ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
+              : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
+          }`}
         >
           <div className="flex flex-wrap gap-2">
             {locations.map((location, index) => (
@@ -758,10 +683,7 @@ function PreferredLocationsTagInput({
                 key={location}
                 className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
               >
-                <span
-                  className="truncate"
-                  title={location}
-                >
+                <span className="truncate" title={location}>
                   {location}
                 </span>
 
@@ -776,9 +698,12 @@ function PreferredLocationsTagInput({
                   disabled={disabled}
                   onClick={() => removeLocation(location)}
                   className="inline-flex h-4 w-4 items-center justify-center rounded-full text-blue-600 transition hover:bg-blue-100 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-200"
-                  aria-label={t("scheduler.masterData.workers.form.removeItemAria", {
-                    item: location,
-                  })}
+                  aria-label={t(
+                    "scheduler.masterData.workers.form.removeItemAria",
+                    {
+                      item: location,
+                    },
+                  )}
                 >
                   ×
                 </button>
@@ -836,8 +761,12 @@ function PreferredLocationsTagInput({
               className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
               placeholder={
                 locations.length === 0
-                  ? t("scheduler.masterData.workers.form.placeholders.typeLocation")
-                  : t("scheduler.masterData.workers.form.placeholders.addAnotherLocation")
+                  ? t(
+                      "scheduler.masterData.workers.form.placeholders.typeLocation",
+                    )
+                  : t(
+                      "scheduler.masterData.workers.form.placeholders.addAnotherLocation",
+                    )
               }
             />
           </div>
@@ -884,188 +813,8 @@ function PreferredLocationsTagInput({
   );
 }
 
-function SkillsTagInput({
-  value,
-  disabled = false,
-  onChange,
-}: SkillsTagInputProps) {
-  const { t } = useI18n();
-  const [draft, setDraft] = useState("");
-  const [isFocused, setIsFocused] = useState(false);
-
-  const skills = useMemo(() => {
-    return dedupeSkills(parseCommaSeparatedList(value));
-  }, [value]);
-
-  const filteredSuggestions = useMemo<SkillSuggestion[]>(() => {
-    const normalizedDraft = normalizeSkillLabel(draft).toLowerCase();
-
-    if (!normalizedDraft) {
-      return SKILL_SUGGESTIONS.filter(
-        (suggestion) => !skills.some((skill) => skill === suggestion.code)
-      ).slice(0, 6);
-    }
-
-    return SKILL_SUGGESTIONS.filter((suggestion) => {
-      return (
-        suggestion.label.toLowerCase().includes(normalizedDraft) ||
-        suggestion.code.toLowerCase().includes(normalizedDraft)
-      ) && !skills.some((skill) => skill === suggestion.code);
-    }).slice(0, 6);
-  }, [draft, skills]);
-
-  function commitSkill(rawValue: string | SkillCode): void {
-    const normalized = normalizeSkillLabel(rawValue);
-    if (!normalized) return;
-
-    const nextValues = dedupeSkills([...skills, normalized]);
-    onChange(nextValues.join(", "));
-    setDraft("");
-  }
-
-  function removeSkill(target: string): void {
-    const nextValues = skills.filter((skill) => skill !== target);
-    onChange(nextValues.join(", "));
-  }
-
-  const showDropdown =
-    !disabled && isFocused && (filteredSuggestions.length > 0 || draft.trim().length > 0);
-
-  return (
-    <div className="space-y-3">
-      <div className="relative">
-        <div
-          className={`rounded-2xl border px-3.5 py-3 transition ${disabled
-            ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-            : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
-            }`}
-        >
-          <div className="flex flex-wrap gap-2">
-            {skills.map((skill) => (
-              <span
-                key={skill}
-                className="inline-flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
-              >
-                <span
-                  className="truncate"
-                  title={SKILL_MAP[skill as SkillCode] ?? skill}
-                >
-                  {SKILL_MAP[skill as SkillCode] ?? skill}
-                </span>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => removeSkill(skill)}
-                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-violet-600 transition hover:bg-violet-100 hover:text-violet-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-violet-300 dark:hover:bg-violet-900/40 dark:hover:text-violet-200"
-                  aria-label={t("scheduler.masterData.workers.form.removeItemAria", {
-                    item: SKILL_MAP[skill as SkillCode] ?? skill,
-                  })}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-
-            <input
-              type="text"
-              value={draft}
-              title={draft}
-              disabled={disabled}
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => {
-                window.setTimeout(() => {
-                  setIsFocused(false);
-                }, 120);
-              }}
-              onChange={(event) => {
-                const nextDraft = event.target.value;
-
-                if (!disabled && nextDraft.includes(",")) {
-                  const nextValues = dedupeSkills([
-                    ...skills,
-                    ...parseCommaSeparatedList(nextDraft),
-                  ]);
-                  onChange(nextValues.join(", "));
-                  setDraft("");
-                  return;
-                }
-
-                setDraft(nextDraft);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  commitSkill(draft);
-                }
-
-                if (event.key === "," || event.key === "Tab") {
-                  if (draft.trim()) {
-                    event.preventDefault();
-                    commitSkill(draft);
-                  }
-                }
-
-                if (
-                  event.key === "Backspace" &&
-                  !draft.trim() &&
-                  skills.length > 0
-                ) {
-                  event.preventDefault();
-                  removeSkill(skills[skills.length - 1]);
-                }
-              }}
-              className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-              placeholder={
-                skills.length === 0
-                  ? t("scheduler.masterData.workers.form.placeholders.typeSkill")
-                  : t("scheduler.masterData.workers.form.placeholders.addAnotherSkill")
-              }
-            />
-          </div>
-        </div>
-
-        {showDropdown ? (
-          <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
-            {draft.trim() ? (
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => commitSkill(draft)}
-                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-violet-50 hover:text-violet-700 dark:text-slate-300 dark:hover:bg-violet-950/30 dark:hover:text-violet-300"
-              >
-                <span>{draft.trim()}</span>
-                <span className="text-xs text-slate-400">
-                  {t("scheduler.masterData.workers.form.add")}
-                </span>
-              </button>
-            ) : null}
-
-            {filteredSuggestions.map((suggestion) => (
-              <button
-                key={suggestion.code}
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => commitSkill(suggestion.code)}
-                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-violet-50 hover:text-violet-700 dark:text-slate-300 dark:hover:bg-violet-950/30 dark:hover:text-violet-300"
-              >
-                <span>{suggestion.label}</span>
-                <span className="text-xs font-medium text-slate-400">
-                  {suggestion.code}
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="text-xs text-slate-500 dark:text-slate-400">
-        {t("scheduler.masterData.workers.form.skillsHelp")}
-      </div>
-    </div>
-  );
-}
-
 export function WorkerFormModal({
+  tenantId,
   isOpen,
   mode,
   form,
@@ -1076,7 +825,11 @@ export function WorkerFormModal({
   onChange,
 }: WorkerFormModalProps) {
   const { t } = useI18n();
-
+  const schedulerTenantConfig = getSchedulerTenantConfig(tenantId);
+  const skillOptions = schedulerTenantConfig.skills.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }));
   const suggestedWorkerId = buildSuggestedWorkerId(form);
 
   useEffect(() => {
@@ -1112,16 +865,9 @@ export function WorkerFormModal({
 
     onChange(
       "payType",
-      form.employmentType === "Full-time"
-        ? "monthly"
-        : "hourly"
+      form.employmentType === "Full-time" ? "monthly" : "hourly",
     );
-  }, [
-    isOpen,
-    form.employmentType,
-    form.payType,
-    onChange,
-  ]);
+  }, [isOpen, form.employmentType, form.payType, onChange]);
 
   if (!isOpen) return null;
 
@@ -1129,9 +875,7 @@ export function WorkerFormModal({
 
   const effectivePayType =
     normalizedPayType ||
-    (form.employmentType.toLowerCase().includes("full")
-      ? "monthly"
-      : "hourly");
+    (form.employmentType.toLowerCase().includes("full") ? "monthly" : "hourly");
 
   const primaryLocation =
     form.preferredLocation ||
@@ -1155,12 +899,14 @@ export function WorkerFormModal({
                 <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
                   {mode === "add"
                     ? t("scheduler.masterData.workers.form.header.newWorker")
-                    : t("scheduler.masterData.workers.form.header.workerProfile")}
+                    : t(
+                        "scheduler.masterData.workers.form.header.workerProfile",
+                      )}
                 </span>
 
                 <span
                   className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusPillClass(
-                    form.status
+                    form.status,
                   )}`}
                 >
                   {form.status === "active"
@@ -1173,7 +919,7 @@ export function WorkerFormModal({
                 {mode === "add"
                   ? t("scheduler.masterData.workers.form.header.createTitle")
                   : form.workerName ||
-                  t("scheduler.masterData.workers.form.header.editTitle")}
+                    t("scheduler.masterData.workers.form.header.editTitle")}
               </h3>
 
               <p className="mt-1 pr-8 text-sm leading-5 text-slate-500 dark:text-slate-400 sm:pr-0">
@@ -1206,9 +952,11 @@ export function WorkerFormModal({
             <div className="space-y-3">
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title={t("scheduler.masterData.workers.form.sections.basic.title")}
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.basic.title",
+                  )}
                   subtitle={t(
-                    "scheduler.masterData.workers.form.sections.basic.subtitle"
+                    "scheduler.masterData.workers.form.sections.basic.subtitle",
                   )}
                 />
 
@@ -1216,16 +964,20 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel required>
-                        {t("scheduler.masterData.workers.form.fields.workerName")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.workerName",
+                        )}
                       </FieldLabel>
                       <input
                         type="text"
                         value={form.workerName}
                         title={form.workerName}
-                        onChange={(event) => onChange("workerName", event.target.value)}
+                        onChange={(event) =>
+                          onChange("workerName", event.target.value)
+                        }
                         className={inputClassName(isSaving)}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.workerName"
+                          "scheduler.masterData.workers.form.placeholders.workerName",
                         )}
                         disabled={isSaving}
                       />
@@ -1236,30 +988,36 @@ export function WorkerFormModal({
                     <label className={fieldStackClassName}>
                       <div className="flex items-center justify-between gap-2">
                         <FieldLabel>
-                          {t("scheduler.masterData.workers.form.fields.workerId")}
+                          {t(
+                            "scheduler.masterData.workers.form.fields.workerId",
+                          )}
                         </FieldLabel>
 
                         {mode === "edit" ? (
                           <span
-                            title={t("scheduler.masterData.workers.form.hints.lockedInEditMode")}
+                            title={t(
+                              "scheduler.masterData.workers.form.hints.lockedInEditMode",
+                            )}
                             className="inline-flex"
                           >
                             <Lock
                               className="h-3.5 w-3.5 text-red-500"
                               aria-label={t(
-                                "scheduler.masterData.workers.form.hints.lockedInEditMode"
+                                "scheduler.masterData.workers.form.hints.lockedInEditMode",
                               )}
                             />
                           </span>
                         ) : (
                           <span
-                            title={t("scheduler.masterData.workers.form.hints.autoGenerated")}
+                            title={t(
+                              "scheduler.masterData.workers.form.hints.autoGenerated",
+                            )}
                             className="inline-flex"
                           >
                             <Sparkles
                               className="h-3.5 w-3.5 text-blue-500"
                               aria-label={t(
-                                "scheduler.masterData.workers.form.hints.autoGenerated"
+                                "scheduler.masterData.workers.form.hints.autoGenerated",
                               )}
                             />
                           </span>
@@ -1273,7 +1031,7 @@ export function WorkerFormModal({
                         disabled
                         className={inputClassName(true)}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.workerId"
+                          "scheduler.masterData.workers.form.placeholders.workerId",
                         )}
                       />
                     </label>
@@ -1288,7 +1046,9 @@ export function WorkerFormModal({
                       <div className="relative">
                         <select
                           value={form.status}
-                          onChange={(event) => onChange("status", event.target.value)}
+                          onChange={(event) =>
+                            onChange("status", event.target.value)
+                          }
                           className={`${inputClassName(isSaving)} appearance-none pr-11`}
                           disabled={isSaving}
                         >
@@ -1311,20 +1071,24 @@ export function WorkerFormModal({
                       <div className="relative">
                         <select
                           value={form.gender}
-                          onChange={(event) => onChange("gender", event.target.value)}
+                          onChange={(event) =>
+                            onChange("gender", event.target.value)
+                          }
                           className={`${inputClassName(isSaving)} appearance-none pr-11`}
                           disabled={isSaving}
                         >
                           <option value="">
                             {t(
-                              "scheduler.masterData.workers.form.placeholders.selectGender"
+                              "scheduler.masterData.workers.form.placeholders.selectGender",
                             )}
                           </option>
                           <option value="Male">
                             {t("scheduler.masterData.workers.form.gender.male")}
                           </option>
                           <option value="Female">
-                            {t("scheduler.masterData.workers.form.gender.female")}
+                            {t(
+                              "scheduler.masterData.workers.form.gender.female",
+                            )}
                           </option>
                         </select>
                         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1340,10 +1104,12 @@ export function WorkerFormModal({
                         type="text"
                         value={form.phone}
                         title={form.phone}
-                        onChange={(event) => onChange("phone", event.target.value)}
+                        onChange={(event) =>
+                          onChange("phone", event.target.value)
+                        }
                         className={inputClassName(isSaving)}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.phone"
+                          "scheduler.masterData.workers.form.placeholders.phone",
                         )}
                         disabled={isSaving}
                       />
@@ -1355,10 +1121,10 @@ export function WorkerFormModal({
               <section className={sectionCardClassName()}>
                 <SectionHeader
                   title={t(
-                    "scheduler.masterData.workers.form.sections.employment.title"
+                    "scheduler.masterData.workers.form.sections.employment.title",
                   )}
                   subtitle={t(
-                    "scheduler.masterData.workers.form.sections.employment.subtitle"
+                    "scheduler.masterData.workers.form.sections.employment.subtitle",
                   )}
                 />
 
@@ -1372,11 +1138,15 @@ export function WorkerFormModal({
                         value={form.employer}
                         disabled={isSaving}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.employer"
+                          "scheduler.masterData.workers.form.placeholders.employer",
                         )}
-                        suggestions={EMPLOYER_SUGGESTIONS}
-                        addLabel={t("scheduler.masterData.workers.form.addMore")}
-                        onChange={(nextValue) => onChange("employer", nextValue)}
+                        suggestions={schedulerTenantConfig.employers}
+                        addLabel={t(
+                          "scheduler.masterData.workers.form.addMore",
+                        )}
+                        onChange={(nextValue) =>
+                          onChange("employer", nextValue)
+                        }
                       />
                     </div>
                   </FieldShell>
@@ -1385,7 +1155,7 @@ export function WorkerFormModal({
                     <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t(
-                          "scheduler.masterData.workers.form.fields.employmentType"
+                          "scheduler.masterData.workers.form.fields.employmentType",
                         )}
                       </FieldLabel>
                       <div className="relative">
@@ -1412,7 +1182,9 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.assignmentMode")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.assignmentMode",
+                        )}
                       </FieldLabel>
 
                       <div className="relative">
@@ -1421,7 +1193,8 @@ export function WorkerFormModal({
                           onChange={(event) =>
                             onChange(
                               "assignmentMode",
-                              event.target.value as WorkerFormState["assignmentMode"]
+                              event.target
+                                .value as WorkerFormState["assignmentMode"],
                             )
                           }
                           className={`${inputClassName(isSaving)} appearance-none pr-11`}
@@ -1443,18 +1216,31 @@ export function WorkerFormModal({
                   <FieldShell>
                     <div className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.permitType")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.permitType",
+                        )}
                       </FieldLabel>
                       <SelectWithAdd
                         value={form.permitType}
                         disabled={isSaving}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.permitType"
+                          "scheduler.masterData.workers.form.placeholders.permitType",
                         )}
-                        suggestions={PERMIT_TYPE_SUGGESTIONS}
-                        suggestionTitles={PERMIT_TYPE_TITLES}
-                        addLabel={t("scheduler.masterData.workers.form.addMore")}
-                        onChange={(nextValue) => onChange("permitType", nextValue)}
+                        suggestions={schedulerTenantConfig.permitTypes.map(
+                          (option) => option.value,
+                        )}
+                        suggestionTitles={Object.fromEntries(
+                          schedulerTenantConfig.permitTypes.map((option) => [
+                            option.value,
+                            t(option.labelKey),
+                          ]),
+                        )}
+                        addLabel={t(
+                          "scheduler.masterData.workers.form.addMore",
+                        )}
+                        onChange={(nextValue) =>
+                          onChange("permitType", nextValue)
+                        }
                       />
                     </div>
                   </FieldShell>
@@ -1469,10 +1255,12 @@ export function WorkerFormModal({
                         value={form.address}
                         disabled={isSaving}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.address"
+                          "scheduler.masterData.workers.form.placeholders.address",
                         )}
                         suggestions={PREFERRED_LOCATION_SUGGESTIONS}
-                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        addLabel={t(
+                          "scheduler.masterData.workers.form.addMore",
+                        )}
                         onChange={(nextValue) => onChange("address", nextValue)}
                       />
                     </div>
@@ -1487,10 +1275,12 @@ export function WorkerFormModal({
                         value={form.school}
                         disabled={isSaving}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.school"
+                          "scheduler.masterData.workers.form.placeholders.school",
                         )}
-                        suggestions={SCHOOL_SUGGESTIONS}
-                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        suggestions={schedulerTenantConfig.schools}
+                        addLabel={t(
+                          "scheduler.masterData.workers.form.addMore",
+                        )}
                         onChange={(nextValue) => onChange("school", nextValue)}
                       />
                     </div>
@@ -1505,9 +1295,13 @@ export function WorkerFormModal({
                         type="text"
                         value={form.referral}
                         title={form.referral}
-                        onChange={(event) => onChange("referral", event.target.value)}
+                        onChange={(event) =>
+                          onChange("referral", event.target.value)
+                        }
                         className={inputClassName(isSaving)}
-                        placeholder={t("scheduler.masterData.workers.form.placeholders.referral")}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.referral",
+                        )}
                         disabled={isSaving}
                       />
                     </label>
@@ -1522,7 +1316,9 @@ export function WorkerFormModal({
                         type="date"
                         value={form.joinDate}
                         title={form.joinDate}
-                        onChange={(event) => onChange("joinDate", event.target.value)}
+                        onChange={(event) =>
+                          onChange("joinDate", event.target.value)
+                        }
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       />
@@ -1538,7 +1334,9 @@ export function WorkerFormModal({
                         type="date"
                         value={form.endDate}
                         title={form.endDate}
-                        onChange={(event) => onChange("endDate", event.target.value)}
+                        onChange={(event) =>
+                          onChange("endDate", event.target.value)
+                        }
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       />
@@ -1548,25 +1346,43 @@ export function WorkerFormModal({
               </section>
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title={t("scheduler.masterData.workers.form.sections.compensation.title")}
-                  subtitle={t("scheduler.masterData.workers.form.sections.compensation.subtitle")}
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.compensation.title",
+                  )}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.compensation.subtitle",
+                  )}
                 />
 
                 <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
                   <FieldShell>
                     <div className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.paymentType")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.paymentType",
+                        )}
                       </FieldLabel>
                       <SelectWithAdd
                         value={form.paymentType}
                         disabled={isSaving}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.paymentType"
+                          "scheduler.masterData.workers.form.placeholders.paymentType",
                         )}
-                        suggestions={PAYMENT_TYPE_SUGGESTIONS}
-                        addLabel={t("scheduler.masterData.workers.form.addMore")}
-                        onChange={(nextValue) => onChange("paymentType", nextValue)}
+                        suggestions={schedulerTenantConfig.paymentTypes.map(
+                          (option) => option.value,
+                        )}
+                        suggestionTitles={Object.fromEntries(
+                          schedulerTenantConfig.paymentTypes.map((option) => [
+                            option.value,
+                            t(option.labelKey),
+                          ]),
+                        )}
+                        addLabel={t(
+                          "scheduler.masterData.workers.form.addMore",
+                        )}
+                        onChange={(nextValue) =>
+                          onChange("paymentType", nextValue)
+                        }
                       />
                     </div>
                   </FieldShell>
@@ -1579,16 +1395,34 @@ export function WorkerFormModal({
                       <div className="relative">
                         <select
                           value={form.payType}
-                          onChange={(event) => onChange("payType", event.target.value)}
+                          onChange={(event) =>
+                            onChange("payType", event.target.value)
+                          }
                           className={`${inputClassName(isSaving)} appearance-none pr-11`}
                           disabled={isSaving}
                         >
                           <option value="">
-                            {t("scheduler.masterData.workers.form.placeholders.selectPayType")}
+                            {t(
+                              "scheduler.masterData.workers.form.placeholders.selectPayType",
+                            )}
                           </option>
-                          <option value="monthly"> {t("scheduler.masterData.workers.form.fields.monthly")}</option>
-                          <option value="hourly">{t("scheduler.masterData.workers.form.fields.hourly")}</option>
-                          <option value="daily"> {t("scheduler.masterData.workers.form.fields.daily")}</option>
+                          <option value="monthly">
+                            {" "}
+                            {t(
+                              "scheduler.masterData.workers.form.fields.monthly",
+                            )}
+                          </option>
+                          <option value="hourly">
+                            {t(
+                              "scheduler.masterData.workers.form.fields.hourly",
+                            )}
+                          </option>
+                          <option value="daily">
+                            {" "}
+                            {t(
+                              "scheduler.masterData.workers.form.fields.daily",
+                            )}
+                          </option>
                         </select>
 
                         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1599,15 +1433,23 @@ export function WorkerFormModal({
                   {effectivePayType === "hourly" ? (
                     <FieldShell>
                       <label className={fieldStackClassName}>
-                        <FieldLabel>{t("scheduler.masterData.workers.form.fields.hourlyRate")}</FieldLabel>
+                        <FieldLabel>
+                          {t(
+                            "scheduler.masterData.workers.form.fields.hourlyRate",
+                          )}
+                        </FieldLabel>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={form.hourlyRate}
                           title={form.hourlyRate}
-                          onChange={(event) => onChange("hourlyRate", event.target.value)}
-                          placeholder={t("scheduler.masterData.workers.form.placeholders.hourlyRate")}
+                          onChange={(event) =>
+                            onChange("hourlyRate", event.target.value)
+                          }
+                          placeholder={t(
+                            "scheduler.masterData.workers.form.placeholders.hourlyRate",
+                          )}
                           className={inputClassName(isSaving)}
                           disabled={isSaving}
                         />
@@ -1619,7 +1461,9 @@ export function WorkerFormModal({
                     <FieldShell>
                       <label className={fieldStackClassName}>
                         <FieldLabel>
-                          {t("scheduler.masterData.workers.form.fields.dailySalary")}
+                          {t(
+                            "scheduler.masterData.workers.form.fields.dailySalary",
+                          )}
                         </FieldLabel>
                         <input
                           type="number"
@@ -1631,7 +1475,7 @@ export function WorkerFormModal({
                             onChange("dailyRate", event.target.value)
                           }
                           placeholder={t(
-                            "scheduler.masterData.workers.form.placeholders.dailySalary"
+                            "scheduler.masterData.workers.form.placeholders.dailySalary",
                           )}
                           className={inputClassName(isSaving)}
                           disabled={isSaving}
@@ -1644,15 +1488,23 @@ export function WorkerFormModal({
                     <>
                       <FieldShell>
                         <label className={fieldStackClassName}>
-                          <FieldLabel>{t("scheduler.masterData.workers.form.fields.monthlySalary")}</FieldLabel>
+                          <FieldLabel>
+                            {t(
+                              "scheduler.masterData.workers.form.fields.monthlySalary",
+                            )}
+                          </FieldLabel>
                           <input
                             type="number"
                             step="0.01"
                             min="0"
                             value={form.monthlySalary}
                             title={form.monthlySalary}
-                            onChange={(event) => onChange("monthlySalary", event.target.value)}
-                            placeholder={t("scheduler.masterData.workers.form.placeholders.monthlySalary")}
+                            onChange={(event) =>
+                              onChange("monthlySalary", event.target.value)
+                            }
+                            placeholder={t(
+                              "scheduler.masterData.workers.form.placeholders.monthlySalary",
+                            )}
                             className={inputClassName(isSaving)}
                             disabled={isSaving}
                           />
@@ -1665,22 +1517,39 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.workingPackage")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.workingPackage",
+                        )}
                       </FieldLabel>
                       <select
                         value={form.workingPackage}
                         onChange={(event) => {
-                          const nextWorkingPackage =
-                            event.target.value as WorkerFormState["workingPackage"];
+                          const nextWorkingPackage = event.target
+                            .value as WorkerFormState["workingPackage"];
 
                           onChange("workingPackage", nextWorkingPackage);
                         }}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       >
-                        <option value="4_DAY">4 {t("scheduler.masterData.workers.form.fixedAssignments.fields.day")}</option>
-                        <option value="5_DAY">5 {t("scheduler.masterData.workers.form.fixedAssignments.fields.day")}</option>
-                        <option value="6_DAY">6 {t("scheduler.masterData.workers.form.fixedAssignments.fields.day")}</option>
+                        <option value="4_DAY">
+                          4{" "}
+                          {t(
+                            "scheduler.masterData.workers.form.fixedAssignments.fields.day",
+                          )}
+                        </option>
+                        <option value="5_DAY">
+                          5{" "}
+                          {t(
+                            "scheduler.masterData.workers.form.fixedAssignments.fields.day",
+                          )}
+                        </option>
+                        <option value="6_DAY">
+                          6{" "}
+                          {t(
+                            "scheduler.masterData.workers.form.fixedAssignments.fields.day",
+                          )}
+                        </option>
                       </select>
                     </label>
                   </FieldShell>
@@ -1688,7 +1557,9 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.salaryEffectiveDate")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.salaryEffectiveDate",
+                        )}
                       </FieldLabel>
                       <input
                         type="date"
@@ -1706,7 +1577,9 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.annualLeaveEntitlementDays")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.annualLeaveEntitlementDays",
+                        )}
                       </FieldLabel>
                       <input
                         type="number"
@@ -1715,10 +1588,13 @@ export function WorkerFormModal({
                         value={form.annualLeaveEntitlementDays}
                         title={form.annualLeaveEntitlementDays}
                         onChange={(event) =>
-                          onChange("annualLeaveEntitlementDays", event.target.value)
+                          onChange(
+                            "annualLeaveEntitlementDays",
+                            event.target.value,
+                          )
                         }
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.annualLeaveEntitlementDays"
+                          "scheduler.masterData.workers.form.placeholders.annualLeaveEntitlementDays",
                         )}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
@@ -1729,7 +1605,9 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.medicalLeaveEntitlementDays")}
+                        {t(
+                          "scheduler.masterData.workers.form.fields.medicalLeaveEntitlementDays",
+                        )}
                       </FieldLabel>
                       <input
                         type="number"
@@ -1738,10 +1616,13 @@ export function WorkerFormModal({
                         value={form.medicalLeaveEntitlementDays}
                         title={form.medicalLeaveEntitlementDays}
                         onChange={(event) =>
-                          onChange("medicalLeaveEntitlementDays", event.target.value)
+                          onChange(
+                            "medicalLeaveEntitlementDays",
+                            event.target.value,
+                          )
                         }
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.medicalLeaveEntitlementDays"
+                          "scheduler.masterData.workers.form.placeholders.medicalLeaveEntitlementDays",
                         )}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
@@ -1755,9 +1636,11 @@ export function WorkerFormModal({
             <div className="space-y-3">
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title={t("scheduler.masterData.workers.form.sections.preferences.title")}
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.preferences.title",
+                  )}
                   subtitle={t(
-                    "scheduler.masterData.workers.form.sections.preferences.subtitle"
+                    "scheduler.masterData.workers.form.sections.preferences.subtitle",
                   )}
                 />
 
@@ -1766,16 +1649,24 @@ export function WorkerFormModal({
                     <div className={fieldStackClassName}>
                       <FieldLabel
                         hint={t(
-                          "scheduler.masterData.workers.form.hints.skillsImproveMatching"
+                          "scheduler.masterData.workers.form.hints.skillsImproveMatching",
                         )}
                       >
                         {t("scheduler.masterData.workers.form.fields.skills")}
                       </FieldLabel>
-                      <SkillsTagInput
-                        value={form.skillsInput}
+                      <AxTagInput
+                        value={dedupeSkills(
+                          parseCommaSeparatedList(form.skillsInput),
+                        )}
+                        options={skillOptions}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.typeSkill",
+                        )}
+                        addLabel={t("common.add")}
                         disabled={isSaving}
+                        allowCustom={false}
                         onChange={(nextValue) => {
-                          onChange("skillsInput", nextValue);
+                          onChange("skillsInput", nextValue.join(", "));
                         }}
                       />
                     </div>
@@ -1785,11 +1676,11 @@ export function WorkerFormModal({
                     <div className={fieldStackClassName}>
                       <FieldLabel
                         hint={t(
-                          "scheduler.masterData.workers.form.hints.firstTagPrimary"
+                          "scheduler.masterData.workers.form.hints.firstTagPrimary",
                         )}
                       >
                         {t(
-                          "scheduler.masterData.workers.form.fields.preferredLocations"
+                          "scheduler.masterData.workers.form.fields.preferredLocations",
                         )}
                       </FieldLabel>
 
@@ -1808,7 +1699,7 @@ export function WorkerFormModal({
                     <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t(
-                          "scheduler.masterData.workers.form.fields.preferredLanguage"
+                          "scheduler.masterData.workers.form.fields.preferredLanguage",
                         )}
                       </FieldLabel>
                       <div className="relative">
@@ -1822,20 +1713,28 @@ export function WorkerFormModal({
                         >
                           <option value="">
                             {t(
-                              "scheduler.masterData.workers.form.placeholders.selectLanguage"
+                              "scheduler.masterData.workers.form.placeholders.selectLanguage",
                             )}
                           </option>
                           <option value="en">
-                            {t("scheduler.masterData.workers.form.language.english")}
+                            {t(
+                              "scheduler.masterData.workers.form.language.english",
+                            )}
                           </option>
                           <option value="zh">
-                            {t("scheduler.masterData.workers.form.language.chinese")}
+                            {t(
+                              "scheduler.masterData.workers.form.language.chinese",
+                            )}
                           </option>
                           <option value="ms">
-                            {t("scheduler.masterData.workers.form.language.malay")}
+                            {t(
+                              "scheduler.masterData.workers.form.language.malay",
+                            )}
                           </option>
                           <option value="ta">
-                            {t("scheduler.masterData.workers.form.language.tamil")}
+                            {t(
+                              "scheduler.masterData.workers.form.language.tamil",
+                            )}
                           </option>
                         </select>
                         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1879,25 +1778,31 @@ export function WorkerFormModal({
               </section> */}
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title={t("scheduler.masterData.workers.form.sections.notes.title")}
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.notes.title",
+                  )}
                   subtitle={t(
-                    "scheduler.masterData.workers.form.sections.notes.subtitle"
+                    "scheduler.masterData.workers.form.sections.notes.subtitle",
                   )}
                 />
 
                 <label className={fieldStackClassName}>
                   <FieldLabel
-                    hint={t("scheduler.masterData.workers.form.hints.adminOnly")}
+                    hint={t(
+                      "scheduler.masterData.workers.form.hints.adminOnly",
+                    )}
                   >
                     {t("scheduler.masterData.workers.form.fields.remarks")}
                   </FieldLabel>
                   <textarea
                     value={form.remarks}
-                    onChange={(event) => onChange("remarks", event.target.value)}
+                    onChange={(event) =>
+                      onChange("remarks", event.target.value)
+                    }
                     rows={4}
                     className={textareaClassName(isSaving)}
                     placeholder={t(
-                      "scheduler.masterData.workers.form.placeholders.remarks"
+                      "scheduler.masterData.workers.form.placeholders.remarks",
                     )}
                     disabled={isSaving}
                   />
@@ -1932,8 +1837,12 @@ export function WorkerFormModal({
                 {isSaving
                   ? t("scheduler.common.saving")
                   : mode === "add"
-                    ? t("scheduler.masterData.workers.form.actions.createWorker")
-                    : t("scheduler.masterData.workers.form.actions.saveChanges")}
+                    ? t(
+                        "scheduler.masterData.workers.form.actions.createWorker",
+                      )
+                    : t(
+                        "scheduler.masterData.workers.form.actions.saveChanges",
+                      )}
               </button>
             </div>
           </div>

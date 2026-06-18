@@ -34,10 +34,7 @@ type Props = {
   requesterName?: string;
   requesterEmail?: string;
   onClose: () => void;
-  onSubmit: (
-    input: SupportTicketCreateInput,
-    files: File[],
-  ) => void;
+  onSubmit: (input: SupportTicketCreateInput, files: File[]) => void;
   t: (key: string) => string;
 };
 
@@ -53,11 +50,9 @@ type FormState = {
   requester_email: string;
 };
 
-function buildDefaultForm(
-  tenantConfig: SupportTenantConfig,
-): FormState {
+function buildDefaultForm(tenantConfig: SupportTenantConfig): FormState {
   return {
-    location: "",
+    location: tenantConfig.defaultLocation,
     title: "",
     description: "",
     ticket_type: "issue",
@@ -69,11 +64,7 @@ function buildDefaultForm(
   };
 }
 
-function FieldLabel({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
     <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
       {children}
@@ -104,9 +95,7 @@ function TextInput({
       }}
       className={[
         axInputClass,
-        readOnly
-          ? "cursor-not-allowed bg-slate-50 text-slate-600"
-          : "",
+        readOnly ? "cursor-not-allowed bg-slate-50 text-slate-600" : "",
       ].join(" ")}
     />
   );
@@ -136,9 +125,7 @@ function EmailInput({
       }}
       className={[
         axInputClass,
-        readOnly
-          ? "cursor-not-allowed bg-slate-50 text-slate-600"
-          : "",
+        readOnly ? "cursor-not-allowed bg-slate-50 text-slate-600" : "",
       ].join(" ")}
     />
   );
@@ -157,21 +144,15 @@ export default function SupportCreateTicketDialog({
   const [form, setForm] = useState<FormState>(() =>
     buildDefaultForm(tenantConfig),
   );
-  const [documents, setDocuments] =
-    useState<CruSelectedDocument[]>([]);
+  const [documents, setDocuments] = useState<CruSelectedDocument[]>([]);
 
-  const configuredLocations =
-    tenantConfig.locations ?? [];
+  const configuredLocations = tenantConfig.locations ?? [];
 
-  const hasConfiguredLocations =
-    configuredLocations.length > 0;
+  const hasConfiguredLocations = configuredLocations.length > 0;
 
   if (!open) return null;
 
-  function update<K extends keyof FormState>(
-    key: K,
-    value: FormState[K],
-  ) {
+  function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({
       ...current,
       [key]: value,
@@ -190,9 +171,7 @@ export default function SupportCreateTicketDialog({
     }
   }
 
-  function handleSubmit(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const input: SupportTicketCreateInput = {
@@ -211,14 +190,11 @@ export default function SupportCreateTicketDialog({
         : {}),
     };
 
-const files = documents
-  .map((doc) => doc.file)
-  .filter(
-    (file): file is File =>
-      file instanceof File,
-  );
+    const files = documents
+      .map((doc) => doc.file)
+      .filter((file): file is File => file instanceof File);
 
-onSubmit(input, files);
+    onSubmit(input, files);
 
     resetForm();
   }
@@ -256,23 +232,13 @@ onSubmit(input, files);
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label>
-                <FieldLabel>
-                  {t("supportHub.requesterName")}
-                </FieldLabel>
-                <TextInput
-                  value={requesterName}
-                  readOnly
-                />
+                <FieldLabel>{t("supportHub.requesterName")}</FieldLabel>
+                <TextInput value={requesterName} readOnly />
               </label>
 
               <label>
-                <FieldLabel>
-                  {t("supportHub.requesterEmail")}
-                </FieldLabel>
-                <EmailInput
-                  value={requesterEmail}
-                  readOnly
-                />
+                <FieldLabel>{t("supportHub.requesterEmail")}</FieldLabel>
+                <EmailInput value={requesterEmail} readOnly />
               </label>
             </div>
 
@@ -281,10 +247,7 @@ onSubmit(input, files);
                 type="checkbox"
                 checked={form.raised_on_behalf}
                 onChange={(event) =>
-                  update(
-                    "raised_on_behalf",
-                    event.target.checked,
-                  )
+                  update("raised_on_behalf", event.target.checked)
                 }
                 className="h-4 w-4 rounded border-slate-300"
               />
@@ -300,9 +263,7 @@ onSubmit(input, files);
                   <TextInput
                     required
                     value={form.requester_name}
-                    onChange={(value) =>
-                      update("requester_name", value)
-                    }
+                    onChange={(value) => update("requester_name", value)}
                   />
                 </label>
 
@@ -313,9 +274,7 @@ onSubmit(input, files);
                   <EmailInput
                     required
                     value={form.requester_email}
-                    onChange={(value) =>
-                      update("requester_email", value)
-                    }
+                    onChange={(value) => update("requester_email", value)}
                   />
                 </label>
 
@@ -333,64 +292,40 @@ onSubmit(input, files);
 
             <div className="grid gap-3">
               <label>
-                <FieldLabel>
-                  {t("supportHub.ticketTitle")}
-                </FieldLabel>
+                <FieldLabel>{t("supportHub.ticketTitle")}</FieldLabel>
                 <TextInput
                   required
                   value={form.title}
-                  onChange={(value) =>
-                    update("title", value)
-                  }
+                  onChange={(value) => update("title", value)}
                 />
               </label>
 
               <label>
-                <FieldLabel>
-                  {t("supportHub.description")}
-                </FieldLabel>
+                <FieldLabel>{t("supportHub.description")}</FieldLabel>
                 <textarea
                   required
                   value={form.description}
                   onChange={(event) =>
-                    update(
-                      "description",
-                      event.target.value,
-                    )
+                    update("description", event.target.value)
                   }
-                  className={[
-                    axTextareaClass,
-                    "resize-none",
-                  ].join(" ")}
+                  className={[axTextareaClass, "resize-none"].join(" ")}
                 />
               </label>
 
               <label>
-                <FieldLabel>
-                  {t("supportHub.location")}
-                </FieldLabel>
+                <FieldLabel>{t("supportHub.location")}</FieldLabel>
 
                 {hasConfiguredLocations ? (
                   <select
                     required
                     value={form.location}
-                    onChange={(event) =>
-                      update(
-                        "location",
-                        event.target.value,
-                      )
-                    }
+                    onChange={(event) => update("location", event.target.value)}
                     className={axSelectClass}
                   >
-                    <option value="">
-                      {t("supportHub.selectLocation")}
-                    </option>
+                    <option value="">{t("supportHub.selectLocation")}</option>
 
                     {configuredLocations.map((location) => (
-                      <option
-                        key={location}
-                        value={location}
-                      >
+                      <option key={location} value={location}>
                         {location}
                       </option>
                     ))}
@@ -398,9 +333,7 @@ onSubmit(input, files);
                 ) : (
                   <TextInput
                     value={form.location}
-                    onChange={(value) =>
-                      update("location", value)
-                    }
+                    onChange={(value) => update("location", value)}
                   />
                 )}
               </label>
@@ -414,9 +347,7 @@ onSubmit(input, files);
 
             <div className="grid gap-3 sm:grid-cols-3">
               <label>
-                <FieldLabel>
-                  {t("supportHub.ticketType")}
-                </FieldLabel>
+                <FieldLabel>{t("supportHub.ticketType")}</FieldLabel>
                 <select
                   value={form.ticket_type}
                   onChange={(event) =>
@@ -436,9 +367,7 @@ onSubmit(input, files);
               </label>
 
               <label>
-                <FieldLabel>
-                  {t("supportHub.priority")}
-                </FieldLabel>
+                <FieldLabel>{t("supportHub.priority")}</FieldLabel>
                 <select
                   value={form.priority}
                   onChange={(event) =>
@@ -449,45 +378,26 @@ onSubmit(input, files);
                   }
                   className={axSelectClass}
                 >
-                  {SUPPORT_PRIORITY_OPTIONS.map(
-                    (priority) => (
-                      <option
-                        key={priority}
-                        value={priority}
-                      >
-                        {t(
-                          getPriorityLabelKey(priority),
-                        )}
-                      </option>
-                    ),
-                  )}
+                  {SUPPORT_PRIORITY_OPTIONS.map((priority) => (
+                    <option key={priority} value={priority}>
+                      {t(getPriorityLabelKey(priority))}
+                    </option>
+                  ))}
                 </select>
               </label>
 
               <label>
-                <FieldLabel>
-                  {t("supportHub.category")}
-                </FieldLabel>
+                <FieldLabel>{t("supportHub.category")}</FieldLabel>
                 <select
                   value={form.category}
-                  onChange={(event) =>
-                    update(
-                      "category",
-                      event.target.value,
-                    )
-                  }
+                  onChange={(event) => update("category", event.target.value)}
                   className={axSelectClass}
                 >
-                  {tenantConfig.categories.map(
-                    (category) => (
-                      <option
-                        key={category.value}
-                        value={category.value}
-                      >
-                        {t(category.labelKey)}
-                      </option>
-                    ),
-                  )}
+                  {tenantConfig.categories.map((category) => (
+                    <option key={category.value} value={category.value}>
+                      {t(category.labelKey)}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -518,9 +428,7 @@ onSubmit(input, files);
             disabled={saving}
             className="rounded-full bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
           >
-            {saving
-              ? t("common.saving")
-              : t("supportHub.createTicket")}
+            {saving ? t("common.saving") : t("supportHub.createTicket")}
           </button>
         </div>
       </form>

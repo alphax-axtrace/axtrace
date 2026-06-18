@@ -24,14 +24,15 @@ import {
 } from "lucide-react";
 import type { SchedulerWorkerRow } from "./WorkerFormModal";
 import type { WorkerMasterActionConfig } from "@/components/scheduler/workspace/utils/workerMasterActions";
+import { getSchedulerTenantConfig } from "./schedulerTenantConfig";
+import { AxTagInput } from "@/components/shared/ui/AxTagInput";
+import { useI18n } from "@/i18n/LanguageProvider";
 
-type TranslateFn = (key: string) => string;
 type OutletOption = {
   id: string;
   label: string;
 };
 type Props = {
-  t: TranslateFn;
   workers: SchedulerWorkerRow[];
   selectedWorkerId?: string;
   isDisablingWorker: boolean;
@@ -43,23 +44,26 @@ type Props = {
   onEnableWorker: (worker: SchedulerWorkerRow) => Promise<void>;
   onUpdateWorkerFields: (
     worker: SchedulerWorkerRow,
-    patch: Partial<Pick<
-      SchedulerWorkerRow,
-      | "employmentType"
-      | "assignmentMode"
-      | "workingPackage"
-      | "status"
-      | "phone"
-      | "skills"
-      | "preferredLocation"
-      | "preferredLocations"
-      | "joinDate"
-      | "endDate"
-      | "preferredLanguage"
-      | "gender"
-    >>
+    patch: Partial<
+      Pick<
+        SchedulerWorkerRow,
+        | "employmentType"
+        | "assignmentMode"
+        | "workingPackage"
+        | "status"
+        | "phone"
+        | "skills"
+        | "preferredLocation"
+        | "preferredLocations"
+        | "joinDate"
+        | "endDate"
+        | "preferredLanguage"
+        | "gender"
+      >
+    >,
   ) => Promise<void>;
   outletOptions: OutletOption[];
+  tenantId: string;
 };
 
 function format(value?: string) {
@@ -94,7 +98,7 @@ function getAssignmentLabel(value?: string): string {
 
 function getPrimaryLocationLabel(
   worker: SchedulerWorkerRow,
-  getOutletLabel: (locationId: string) => string
+  getOutletLabel: (locationId: string) => string,
 ): string {
   const firstLocation =
     worker.preferredLocations?.[0] || worker.preferredLocation || "";
@@ -134,9 +138,7 @@ function getFixed(worker: SchedulerWorkerRow): "Y" | "N" {
   const hasAny = (worker.preferredLocations ?? []).some((l) => l.trim());
   return hasPrimary || hasAny ? "Y" : "N";
 }
-function formatFixedShifts(
-  worker: SchedulerWorkerRow
-): React.ReactNode {
+function formatFixedShifts(worker: SchedulerWorkerRow): React.ReactNode {
   const shifts = worker.fixedAssignmentSlots ?? [];
 
   if (shifts.length === 0) {
@@ -145,42 +147,39 @@ function formatFixedShifts(
 
   return (
     <div className="flex flex-col gap-1">
-      {shifts.slice(0, 2).map(
-        (
-          shift: NonNullable<
-            SchedulerWorkerRow["fixedAssignmentSlots"]
-          >[number],
-          index: number
-        ) => {
-          const key = [
-            shift.locationId,
-            shift.startTime,
-            shift.endTime,
-            index,
-          ]
-            .filter(Boolean)
-            .join("-");
+      {shifts
+        .slice(0, 2)
+        .map(
+          (
+            shift: NonNullable<
+              SchedulerWorkerRow["fixedAssignmentSlots"]
+            >[number],
+            index: number,
+          ) => {
+            const key = [
+              shift.locationId,
+              shift.startTime,
+              shift.endTime,
+              index,
+            ]
+              .filter(Boolean)
+              .join("-");
 
-          return (
-            <div
-              key={key}
-              className="leading-tight"
-            >
-              <div className="text-sm leading-tight text-slate-700">
-                {shift.startTime} - {shift.endTime}
-                <span className="ml-1 text-slate-500">
-                  {shift.locationLabel}
-                </span>
+            return (
+              <div key={key} className="leading-tight">
+                <div className="text-sm leading-tight text-slate-700">
+                  {shift.startTime} - {shift.endTime}
+                  <span className="ml-1 text-slate-500">
+                    {shift.locationLabel}
+                  </span>
+                </div>
               </div>
-            </div>
-          );
-        }
-      )}
+            );
+          },
+        )}
 
       {shifts.length > 2 && (
-        <div className="text-xs text-slate-400">
-          +{shifts.length - 2} more
-        </div>
+        <div className="text-xs text-slate-400">+{shifts.length - 2} more</div>
       )}
     </div>
   );
@@ -202,9 +201,7 @@ function formatFixedShiftTimes(worker: SchedulerWorkerRow): React.ReactNode {
       ))}
 
       {shifts.length > 2 ? (
-        <span className="text-[11px] text-slate-400">
-          +{shifts.length - 2}
-        </span>
+        <span className="text-[11px] text-slate-400">+{shifts.length - 2}</span>
       ) : null}
     </div>
   );
@@ -228,14 +225,11 @@ function inlineEditableCellClass() {
     hover:bg-blue-50
   `;
 }
-const SKILL_OPTIONS = ["DW", "KH", "SC", "CC"];
-function normalizeWorkerSkills(skills: string[] | undefined): string[] {
-  const allowed = new Set(SKILL_OPTIONS);
 
-  return (skills ?? [])
-    .map((skill) => skill.trim().toUpperCase())
-    .filter((skill) => allowed.has(skill));
+function normalizeWorkerSkills(skills: string[] | undefined): string[] {
+  return (skills ?? []).map((skill) => skill.trim()).filter(Boolean);
 }
+
 const LANGUAGE_OPTIONS = [
   { value: "", labelKey: "-" },
   { value: "en", labelKey: "scheduler.masterData.workers.languages.en" },
@@ -263,11 +257,7 @@ const PHONE_COUNTRY_OPTIONS = [
   { country: "GB", dialCode: "+44", label: "GB +44" },
   { country: "US", dialCode: "+1", label: "US +1" },
 ];
-function toggleSkill(current: string[], skill: string): string[] {
-  return current.includes(skill)
-    ? current.filter((item) => item !== skill)
-    : [...current, skill];
-}
+
 function headerCls(extra = "", align: "left" | "center" = "center") {
   return [
     "sticky top-0 z-30 bg-slate-50/95 px-4 py-3 align-middle text-[11px] font-semibold uppercase tracking-wide shadow-sm backdrop-blur border-b border-slate-200",
@@ -278,11 +268,12 @@ function headerCls(extra = "", align: "left" | "center" = "center") {
 }
 
 function cellCls(extra = "") {
-  return ["px-3 py-2 text-sm text-slate-700 dark:text-slate-200", extra].join(" ");
+  return ["px-3 py-2 text-sm text-slate-700 dark:text-slate-200", extra].join(
+    " ",
+  );
 }
 
 export function WorkerMdmDesktopTable({
-  t,
   workers,
   selectedWorkerId,
   isDisablingWorker,
@@ -294,8 +285,19 @@ export function WorkerMdmDesktopTable({
   onEnableWorker,
   onUpdateWorkerFields,
   outletOptions,
+  tenantId,
 }: Props) {
+  const { t } = useI18n();
+  const schedulerTenantConfig = getSchedulerTenantConfig(tenantId);
 
+  const skillOptions = schedulerTenantConfig.skills.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }));
+
+  const skillLabelByValue = new Map(
+    skillOptions.map((option) => [option.value, option.label]),
+  );
   const [localWorkers, setLocalWorkers] =
     useState<SchedulerWorkerRow[]>(workers);
 
@@ -303,18 +305,16 @@ export function WorkerMdmDesktopTable({
     setLocalWorkers(workers);
   }, [workers]);
   const [savingWorkerId, setSavingWorkerId] = useState<string | null>(null);
-  const [copiedWorkerId, setCopiedWorkerId] =
-    useState<string | null>(null);
-  const [sentWorkerId, setSentWorkerId] =
-    useState<string | null>(null);
-  const [actionError, setActionError] =
-    useState<string | null>(null);
+  const [copiedWorkerId, setCopiedWorkerId] = useState<string | null>(null);
+  const [sentWorkerId, setSentWorkerId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [editingPhoneValue, setEditingPhoneValue] = useState<string>("");
   const [editingPhoneCountryCode, setEditingPhoneCountryCode] =
     useState<string>("+65");
   const [editingSkillsValue, setEditingSkillsValue] = useState<string[]>([]);
-  const [editingLocationsValue, setEditingLocationsValue] =
-    useState<string[]>([]);
+  const [editingLocationsValue, setEditingLocationsValue] = useState<string[]>(
+    [],
+  );
   const [locationSearchValue, setLocationSearchValue] = useState<string>("");
 
   type InlineEditField =
@@ -369,8 +369,12 @@ export function WorkerMdmDesktopTable({
     }, 1500);
   }
 
-  function renderWorkerActionIcon(actionKey: WorkerMasterActionConfig["key"], worker: SchedulerWorkerRow) {
-    if (actionKey === "viewProfile") return <UserRound className="h-3.5 w-3.5" />;
+  function renderWorkerActionIcon(
+    actionKey: WorkerMasterActionConfig["key"],
+    worker: SchedulerWorkerRow,
+  ) {
+    if (actionKey === "viewProfile")
+      return <UserRound className="h-3.5 w-3.5" />;
     if (actionKey === "copyAvailabilityLink") {
       return copiedWorkerId === worker.workerId ? (
         <Check className="h-3.5 w-3.5" />
@@ -389,7 +393,10 @@ export function WorkerMdmDesktopTable({
     return <Ban className="h-3.5 w-3.5" />;
   }
 
-  function getWorkerActionButtonClass(action: WorkerMasterActionConfig, worker: SchedulerWorkerRow): string {
+  function getWorkerActionButtonClass(
+    action: WorkerMasterActionConfig,
+    worker: SchedulerWorkerRow,
+  ): string {
     if (action.key === "viewProfile") {
       return "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 shadow-sm hover:bg-violet-100";
     }
@@ -449,7 +456,7 @@ export function WorkerMdmDesktopTable({
   } {
     const raw = (phone || "").trim();
     const matchedCountry = PHONE_COUNTRY_OPTIONS.find((option) =>
-      raw.startsWith(option.dialCode)
+      raw.startsWith(option.dialCode),
     );
 
     if (!matchedCountry) {
@@ -474,16 +481,21 @@ export function WorkerMdmDesktopTable({
       ) : null}
 
       <table className="w-full table-fixed divide-y divide-slate-200 dark:divide-slate-800">
-
         {/* Header */}
         <thead>
           <tr>
             <th className={headerCls("w-[250px]", "left")}>Worker</th>
             <th className={headerCls("w-[110px]", "left")}>Employment</th>
-            <th className={headerCls("w-[150px]", "left")}>Assignment & Package</th>
-            <th className={headerCls("w-[120px]", "left")}>Skills</th>
-            <th className={headerCls("w-[280px]", "left")}>Preferred Location / Shift</th>
-            <th className={headerCls("w-[130px]", "left")}>Preferred Language</th>
+            <th className={headerCls("w-[150px]", "left")}>
+              Assignment & Package
+            </th>
+            <th className={headerCls("w-[180px]", "left")}>Skills</th>
+            <th className={headerCls("w-[280px]", "left")}>
+              Preferred Location / Shift
+            </th>
+            <th className={headerCls("w-[130px]", "left")}>
+              Preferred Language
+            </th>
             <th className={headerCls("w-[110px]", "left")}>Gender</th>
             {/* <th className={headerCls("w-[130px]", "left")}>Updated</th> */}
             <th className={headerCls("w-[150px]", "left")}>Actions</th>
@@ -520,10 +532,11 @@ export function WorkerMdmDesktopTable({
 
                 //   onSelectWorker(w);
                 // }}
-                className={`group transition-all ${isSelected
-                  ? "bg-blue-50 dark:bg-blue-950/20"
-                  : "hover:bg-slate-50 hover:shadow-sm dark:hover:bg-slate-900/40"
-                  }`}
+                className={`group transition-all ${
+                  isSelected
+                    ? "bg-blue-50 dark:bg-blue-950/20"
+                    : "hover:bg-slate-50 hover:shadow-sm dark:hover:bg-slate-900/40"
+                }`}
               >
                 {/* WORKER */}
                 <td className={cellCls("align-top cursor-pointer")}>
@@ -532,8 +545,9 @@ export function WorkerMdmDesktopTable({
                       {initials}
 
                       <span
-                        className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-white ${isActive ? "bg-emerald-500" : "bg-slate-400"
-                          }`}
+                        className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-white ${
+                          isActive ? "bg-emerald-500" : "bg-slate-400"
+                        }`}
                       />
                     </div>
 
@@ -562,7 +576,10 @@ export function WorkerMdmDesktopTable({
                             className="h-8 w-[92px] rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
                           >
                             {PHONE_COUNTRY_OPTIONS.map((option) => (
-                              <option key={option.dialCode} value={option.dialCode}>
+                              <option
+                                key={option.dialCode}
+                                value={option.dialCode}
+                              >
                                 {option.label}
                               </option>
                             ))}
@@ -576,7 +593,9 @@ export function WorkerMdmDesktopTable({
                             disabled={savingWorkerId === w.workerId}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) => {
-                              setEditingPhoneValue(e.target.value.replace(/\D/g, ""));
+                              setEditingPhoneValue(
+                                e.target.value.replace(/\D/g, ""),
+                              );
                             }}
                             onKeyDown={async (e) => {
                               if (e.key === "Escape") {
@@ -588,12 +607,17 @@ export function WorkerMdmDesktopTable({
 
                               if (e.key !== "Enter") return;
 
-                              const cleanPhone = editingPhoneValue.replace(/\D/g, "");
+                              const cleanPhone = editingPhoneValue.replace(
+                                /\D/g,
+                                "",
+                              );
 
                               setSavingWorkerId(w.workerId);
                               try {
                                 await onUpdateWorkerFields(w, {
-                                  phone: cleanPhone ? `${editingPhoneCountryCode} ${cleanPhone}` : "",
+                                  phone: cleanPhone
+                                    ? `${editingPhoneCountryCode} ${cleanPhone}`
+                                    : "",
                                 });
                               } finally {
                                 setSavingWorkerId(null);
@@ -612,12 +636,17 @@ export function WorkerMdmDesktopTable({
                             onClick={async (e) => {
                               e.stopPropagation();
 
-                              const cleanPhone = editingPhoneValue.replace(/\D/g, "");
+                              const cleanPhone = editingPhoneValue.replace(
+                                /\D/g,
+                                "",
+                              );
 
                               setSavingWorkerId(w.workerId);
                               try {
                                 await onUpdateWorkerFields(w, {
-                                  phone: cleanPhone ? `${editingPhoneCountryCode} ${cleanPhone}` : "",
+                                  phone: cleanPhone
+                                    ? `${editingPhoneCountryCode} ${cleanPhone}`
+                                    : "",
                                 });
                               } finally {
                                 setSavingWorkerId(null);
@@ -627,7 +656,9 @@ export function WorkerMdmDesktopTable({
                               }
                             }}
                             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-[12px] font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                            title={t("scheduler.masterData.workers.form.actions.saveChanges")}
+                            title={t(
+                              "scheduler.masterData.workers.form.actions.saveChanges",
+                            )}
                           >
                             ✓
                           </button>
@@ -684,11 +715,15 @@ export function WorkerMdmDesktopTable({
                       onClick={(e) => e.stopPropagation()}
                       onBlur={() => stopEditing()}
                       onChange={async (e) => {
-                        const nextValue = e.target.value as "full-time" | "part-time";
+                        const nextValue = e.target.value as
+                          | "full-time"
+                          | "part-time";
 
                         setSavingWorkerId(w.workerId);
                         try {
-                          await onUpdateWorkerFields(w, { employmentType: nextValue });
+                          await onUpdateWorkerFields(w, {
+                            employmentType: nextValue,
+                          });
                         } finally {
                           setSavingWorkerId(null);
                           stopEditing();
@@ -714,10 +749,11 @@ export function WorkerMdmDesktopTable({
                       className={inlineEditableCellClass()}
                     >
                       <span
-                        className={`inline-flex min-w-[34px] justify-center rounded-full px-2 py-0.5 text-[11px] font-bold ${employmentShort === "PT"
-                          ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                          : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                          }`}
+                        className={`inline-flex min-w-[34px] justify-center rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          employmentShort === "PT"
+                            ? "bg-blue-50 text-blue-700 ring-1 ring-blue-200"
+                            : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        }`}
                       >
                         {employmentShort}
                       </span>
@@ -734,7 +770,11 @@ export function WorkerMdmDesktopTable({
                       className="flex w-full flex-col gap-1"
                       onClick={(e) => e.stopPropagation()}
                       onBlur={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        if (
+                          !e.currentTarget.contains(
+                            e.relatedTarget as Node | null,
+                          )
+                        ) {
                           stopEditing();
                         }
                       }}
@@ -745,19 +785,23 @@ export function WorkerMdmDesktopTable({
                         disabled={savingWorkerId === w.workerId}
                         onClick={(e) => e.stopPropagation()}
                         onChange={async (e) => {
-                          const nextValue = e.target.value as "FIXED" | "FLOATER";
+                          const nextValue = e.target.value as
+                            | "FIXED"
+                            | "FLOATER";
 
                           setLocalWorkers((prev) =>
                             prev.map((item) =>
                               item.workerId === w.workerId
                                 ? { ...item, assignmentMode: nextValue }
-                                : item
-                            )
+                                : item,
+                            ),
                           );
 
                           setSavingWorkerId(w.workerId);
                           try {
-                            await onUpdateWorkerFields(w, { assignmentMode: nextValue });
+                            await onUpdateWorkerFields(w, {
+                              assignmentMode: nextValue,
+                            });
                           } finally {
                             setSavingWorkerId(null);
                             stopEditing();
@@ -778,19 +822,24 @@ export function WorkerMdmDesktopTable({
                         disabled={savingWorkerId === w.workerId}
                         onClick={(e) => e.stopPropagation()}
                         onChange={async (e) => {
-                          const nextValue = e.target.value as "4_DAY" | "5_DAY" | "6_DAY";
+                          const nextValue = e.target.value as
+                            | "4_DAY"
+                            | "5_DAY"
+                            | "6_DAY";
 
                           setLocalWorkers((prev) =>
                             prev.map((item) =>
                               item.workerId === w.workerId
                                 ? { ...item, workingPackage: nextValue }
-                                : item
-                            )
+                                : item,
+                            ),
                           );
 
                           setSavingWorkerId(w.workerId);
                           try {
-                            await onUpdateWorkerFields(w, { workingPackage: nextValue });
+                            await onUpdateWorkerFields(w, {
+                              workingPackage: nextValue,
+                            });
                           } finally {
                             setSavingWorkerId(null);
                             stopEditing();
@@ -821,10 +870,11 @@ export function WorkerMdmDesktopTable({
                     >
                       <div className="flex items-center gap-2">
                         <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${w.assignmentMode === "FLOATER"
-                            ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
-                            : "bg-violet-50 text-violet-700 ring-1 ring-violet-200"
-                            }`}
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            w.assignmentMode === "FLOATER"
+                              ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                              : "bg-violet-50 text-violet-700 ring-1 ring-violet-200"
+                          }`}
                         >
                           {getAssignmentLabel(w.assignmentMode)}
                         </span>
@@ -844,27 +894,18 @@ export function WorkerMdmDesktopTable({
                       className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-700 dark:bg-slate-900"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex flex-wrap gap-1.5">
-                        {SKILL_OPTIONS.map((skill) => {
-                          const active = editingSkillsValue.includes(skill);
-
-                          return (
-                            <button
-                              key={skill}
-                              type="button"
-                              onClick={() => {
-                                setEditingSkillsValue((prev) => toggleSkill(prev, skill));
-                              }}
-                              className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${active
-                                ? "border-violet-200 bg-violet-50 text-violet-700"
-                                : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                                }`}
-                            >
-                              {skill}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <AxTagInput
+                        value={editingSkillsValue}
+                        options={skillOptions}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.typeSkill",
+                        )}
+                        addLabel={t("common.add")}
+                        disabled={savingWorkerId === w.workerId}
+                        allowCustom={false}
+                        dropdownClassName="max-h-56"
+                        onChange={setEditingSkillsValue}
+                      />
 
                       <div className="mt-2 flex justify-end gap-2">
                         <button
@@ -884,7 +925,9 @@ export function WorkerMdmDesktopTable({
                           onClick={async () => {
                             setSavingWorkerId(w.workerId);
                             try {
-                              await onUpdateWorkerFields(w, { skills: editingSkillsValue });
+                              await onUpdateWorkerFields(w, {
+                                skills: editingSkillsValue,
+                              });
                             } finally {
                               setSavingWorkerId(null);
                               stopEditing();
@@ -895,7 +938,9 @@ export function WorkerMdmDesktopTable({
                         >
                           {savingWorkerId === w.workerId
                             ? t("scheduler.common.saving")
-                            : t("scheduler.masterData.workers.form.actions.saveChanges")}
+                            : t(
+                                "scheduler.masterData.workers.form.actions.saveChanges",
+                              )}
                         </button>
                       </div>
                     </div>
@@ -948,8 +993,12 @@ export function WorkerMdmDesktopTable({
                           autoFocus
                           value={locationSearchValue}
                           disabled={savingWorkerId === w.workerId}
-                          placeholder={t("scheduler.masterData.workers.columns.fixedLocation")}
-                          onChange={(e) => setLocationSearchValue(e.target.value)}
+                          placeholder={t(
+                            "scheduler.masterData.workers.columns.fixedLocation",
+                          )}
+                          onChange={(e) =>
+                            setLocationSearchValue(e.target.value)
+                          }
                           className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                         />
 
@@ -962,20 +1011,26 @@ export function WorkerMdmDesktopTable({
                                 disabled={savingWorkerId === w.workerId}
                                 onClick={() => {
                                   setEditingLocationsValue((prev) =>
-                                    prev.includes(location.id) ? prev : [...prev, location.id]
+                                    prev.includes(location.id)
+                                      ? prev
+                                      : [...prev, location.id],
                                   );
                                   setLocationSearchValue("");
                                 }}
                                 className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:bg-blue-950/30"
                               >
-                                <span className="font-medium">{location.label}</span>
+                                <span className="font-medium">
+                                  {location.label}
+                                </span>
                                 <span className="ml-2 max-w-[90px] truncate text-[10px] text-slate-400">
                                   {location.id}
                                 </span>
                               </button>
                             ))
                           ) : (
-                            <div className="px-2 py-3 text-xs text-slate-400">-</div>
+                            <div className="px-2 py-3 text-xs text-slate-400">
+                              -
+                            </div>
                           )}
                         </div>
 
@@ -992,7 +1047,9 @@ export function WorkerMdmDesktopTable({
 
                                 {index === 0 ? (
                                   <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] uppercase text-white">
-                                    {t("scheduler.masterData.workers.form.primary")}
+                                    {t(
+                                      "scheduler.masterData.workers.form.primary",
+                                    )}
                                   </span>
                                 ) : null}
 
@@ -1000,7 +1057,9 @@ export function WorkerMdmDesktopTable({
                                   type="button"
                                   onClick={() => {
                                     setEditingLocationsValue((prev) =>
-                                      prev.filter((item) => item !== locationId)
+                                      prev.filter(
+                                        (item) => item !== locationId,
+                                      ),
                                     );
                                   }}
                                   className="ml-1 text-blue-500 hover:text-blue-800"
@@ -1031,7 +1090,8 @@ export function WorkerMdmDesktopTable({
                             type="button"
                             disabled={savingWorkerId === w.workerId}
                             onClick={async () => {
-                              const primaryLocation = editingLocationsValue[0] || "";
+                              const primaryLocation =
+                                editingLocationsValue[0] || "";
 
                               setSavingWorkerId(w.workerId);
                               try {
@@ -1050,7 +1110,9 @@ export function WorkerMdmDesktopTable({
                           >
                             {savingWorkerId === w.workerId
                               ? t("scheduler.common.saving")
-                              : t("scheduler.masterData.workers.form.actions.saveChanges")}
+                              : t(
+                                  "scheduler.masterData.workers.form.actions.saveChanges",
+                                )}
                           </button>
                         </div>
                       </div>
@@ -1063,11 +1125,12 @@ export function WorkerMdmDesktopTable({
                           startEditing(w.workerId, "fixedLocation");
                           setLocationSearchValue("");
                           setEditingLocationsValue(
-                            w.preferredLocations && w.preferredLocations.length > 0
+                            w.preferredLocations &&
+                              w.preferredLocations.length > 0
                               ? w.preferredLocations
                               : w.preferredLocation
                                 ? [w.preferredLocation]
-                                : []
+                                : [],
                           );
                         }}
                         className="group/location flex min-h-[36px] w-full items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-left transition hover:border-blue-200 hover:bg-blue-50"
@@ -1125,7 +1188,10 @@ export function WorkerMdmDesktopTable({
                 </td>
 
                 {/* PREFERRED LANGUAGE */}
-                <td className={cellCls("align-top text-slate-500")} data-inline-edit="true">
+                <td
+                  className={cellCls("align-top text-slate-500")}
+                  data-inline-edit="true"
+                >
                   {isEditing(w.workerId, "preferredLanguage") ? (
                     <select
                       autoFocus
@@ -1170,7 +1236,10 @@ export function WorkerMdmDesktopTable({
                 </td>
 
                 {/* GENDER */}
-                <td className={cellCls("align-top text-slate-500")} data-inline-edit="true">
+                <td
+                  className={cellCls("align-top text-slate-500")}
+                  data-inline-edit="true"
+                >
                   {isEditing(w.workerId, "gender") ? (
                     <select
                       autoFocus
@@ -1181,7 +1250,9 @@ export function WorkerMdmDesktopTable({
                       onChange={async (e) => {
                         setSavingWorkerId(w.workerId);
                         try {
-                          await onUpdateWorkerFields(w, { gender: e.target.value });
+                          await onUpdateWorkerFields(w, {
+                            gender: e.target.value,
+                          });
                         } finally {
                           setSavingWorkerId(null);
                           stopEditing();
@@ -1205,12 +1276,13 @@ export function WorkerMdmDesktopTable({
                       className={inlineEditableCellClass()}
                     >
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${w.gender === "Male"
-                          ? "bg-blue-50 text-blue-700"
-                          : w.gender === "Female"
-                            ? "bg-pink-50 text-pink-700"
-                            : "bg-slate-50 text-slate-400"
-                          }`}
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          w.gender === "Male"
+                            ? "bg-blue-50 text-blue-700"
+                            : w.gender === "Female"
+                              ? "bg-pink-50 text-pink-700"
+                              : "bg-slate-50 text-slate-400"
+                        }`}
                       >
                         {format(w.gender) || "-"}
                       </span>
@@ -1256,7 +1328,8 @@ export function WorkerMdmDesktopTable({
                           }}
                           disabled={
                             isDisablingWorker &&
-                            (action.key === "disable" || action.key === "enable")
+                            (action.key === "disable" ||
+                              action.key === "enable")
                           }
                           className={getWorkerActionButtonClass(action, w)}
                           title={action.title}

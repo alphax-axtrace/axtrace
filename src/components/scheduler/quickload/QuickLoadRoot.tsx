@@ -714,8 +714,9 @@ export function QuickLoadRoot({
       );
     });
 
-    const matchedRecord =
-      matchedShift as unknown as Record<string, unknown> | undefined;
+    const matchedRecord = matchedShift as unknown as
+      | Record<string, unknown>
+      | undefined;
 
     const pk =
       input.source_pk ||
@@ -835,7 +836,7 @@ export function QuickLoadRoot({
           availability: availabilityOverlays.filter(
             (overlay) =>
               normalizeWorkerIdForAvailability(overlay.workerId) ===
-              normalizeWorkerIdForAvailability(row.worker.id) &&
+                normalizeWorkerIdForAvailability(row.worker.id) &&
               overlay.date === day.date,
           ),
         })),
@@ -1173,14 +1174,16 @@ export function QuickLoadRoot({
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="relative shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
         <div
-          className={`relative transition-all duration-300 ease-in-out ${showFilters
+          className={`relative transition-all duration-300 ease-in-out ${
+            showFilters
               ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
               : "max-h-0 overflow-hidden opacity-0"
-            }`}
+          }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="relative min-w-[280px] flex-1 overflow-visible">
               <QuickLoadToolbar
+                tenantId={tenantId}
                 filters={{
                   ...filters,
                   periodMode: "week",
@@ -1290,8 +1293,8 @@ export function QuickLoadRoot({
                       >
                         {autoAssignUndoLoading
                           ? t(
-                            "scheduler.masterData.scheduleGeneration.undoLoading",
-                          )
+                              "scheduler.masterData.scheduleGeneration.undoLoading",
+                            )
                           : t("scheduler.masterData.scheduleGeneration.undo")}
                       </button>
                     ) : null}

@@ -12,6 +12,21 @@ export type QuickLoadWorker = {
   active: boolean;
   preferredLanguage?: string;
   preferred_language?: string;
+
+  workerCode?: string;
+  employmentType?: string;
+  assignmentMode?: "FIXED" | "FLOATER" | string;
+  permitType?: string;
+  school?: string;
+  employer?: string;
+  address?: string;
+  referral?: string;
+  paymentType?: string;
+  preferredLocation?: string;
+  preferredLocations?: string[];
+  skills?: string[];
+  searchText?: string;
+  displayParts?: string[];
 };
 
 export type QuickLoadOutlet = {

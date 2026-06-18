@@ -9,6 +9,7 @@ export type SupportCategoryOption = {
 
 export type SupportTenantConfig = {
   defaultCategory: string;
+  defaultLocation: string;
   categories: SupportCategoryOption[];
   locations?: string[];
   customerFacingSupport?: boolean;
@@ -35,6 +36,7 @@ export const DEFAULT_SUPPORT_CATEGORIES: SupportCategoryOption[] = [
 
 const DEFAULT_SUPPORT_TENANT_CONFIG: SupportTenantConfig = {
   defaultCategory: "general_support",
+  defaultLocation: "SG",
   categories: DEFAULT_SUPPORT_CATEGORIES,
 };
 
@@ -45,6 +47,8 @@ export const SUPPORT_TENANT_CONFIG: Partial<
 
   alphaxtec: {
     defaultCategory: "sales_traction",
+    defaultLocation: "SG",
+    locations: ["SG", "KL"],
     categories: [
       {
         value: "sales_traction",
@@ -67,6 +71,7 @@ export const SUPPORT_TENANT_CONFIG: Partial<
 
   infinix: {
     defaultCategory: "scheduler",
+    defaultLocation: "SG",
     categories: [
       {
         value: "scheduler",
@@ -89,6 +94,7 @@ export const SUPPORT_TENANT_CONFIG: Partial<
 
   armstrong: {
     defaultCategory: "MES",
+    defaultLocation: "AEM (JB)",
     locations: ["AEM (JB)", "AOC (Chang Chun)"],
     categories: [
       {
