@@ -1,5 +1,6 @@
 import type { QuickLoadShift } from "./types";
 import { getQuickLoadPayRateColor } from "./quickLoadPayRateConfig";
+import { getQuickLoadRemarkColor } from "./quickLoadRemarksConfig";
 import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 
 export type QuickLoadShiftColorConfig = {
@@ -88,6 +89,18 @@ export function getQuickLoadShiftColorConfig(input: {
   tenantId: string;
   shift: QuickLoadShift;
 }): QuickLoadShiftColorConfig {
+  const remarkColor = getQuickLoadRemarkColor(
+    input.tenantId,
+    input.shift.remarks,
+  );
+
+  if (remarkColor) {
+    return {
+      bg: remarkColor,
+      text: "#ffffff",
+    };
+  }
+
   const payRateColor = getQuickLoadPayRateColor(
     input.tenantId,
     input.shift.payRate,

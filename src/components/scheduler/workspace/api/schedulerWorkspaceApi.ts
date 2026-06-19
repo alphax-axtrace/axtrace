@@ -612,6 +612,7 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
       action: "list_by_worker_date",
       payload: {
         worker_id: input.worker_id,
+        date: input.date,
         start_date: input.date,
         end_date: input.date,
       },

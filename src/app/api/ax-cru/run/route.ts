@@ -93,7 +93,13 @@ function isSchedulerRuntimeRead(body: AxCruRunInput): boolean {
     (body.action === "list_by_worker_date" || body.action === "read_range")
   );
 }
-
+function isSchedulerProjectionRead(body: AxCruRunInput): boolean {
+  return (
+    body.agent === "scheduler" &&
+    body.entity === "schedule_projection" &&
+    (body.action === "read_week" || body.action === "read_range")
+  );
+}
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as unknown;
@@ -124,7 +130,11 @@ export async function POST(req: NextRequest) {
       contextActor ||
       cookieActor ||
       devActor ||
-      (isSchedulerRuntimeRead(body) || isDemoRead ? RUNTIME_READ_ACTOR : "");
+      (isSchedulerRuntimeRead(body) ||
+      isSchedulerProjectionRead(body) ||
+      isDemoRead
+        ? RUNTIME_READ_ACTOR
+        : "");
 
     if (!actor) {
       return NextResponse.json(

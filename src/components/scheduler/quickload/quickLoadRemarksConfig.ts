@@ -98,3 +98,24 @@ export function getQuickLoadRemarkOptions(
 ): QuickLoadRemarkOption[] {
   return REMARK_OPTIONS[tenantId] ?? [];
 }
+
+function normalizeRemarkKey(value: string | undefined): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+export function getQuickLoadRemarkColor(
+  tenantId: string,
+  value: string | undefined,
+): string | null {
+  const remarkKey = normalizeRemarkKey(value);
+
+  if (!remarkKey) {
+    return null;
+  }
+
+  const option = getQuickLoadRemarkOptions(tenantId).find(
+    (item) => normalizeRemarkKey(item.value) === remarkKey,
+  );
+
+  return option?.color ?? null;
+}

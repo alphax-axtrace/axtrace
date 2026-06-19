@@ -132,6 +132,7 @@ import { buildAvailabilityCommunicationText } from "@/components/scheduler/share
 import { buildWorkerWeekNotifySummary } from "../workspace/utils/notifyHelper";
 import { getQuickLoadPayRateOptions } from "./quickLoadPayRateConfig";
 import { getQuickLoadRemarkOptions } from "./quickLoadRemarksConfig";
+import { fetchScheduleProjectionByDateRange } from "@/lib/scheduler/projection/scheduleProjection";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -331,6 +332,14 @@ function normalizePayRateFilterValue(value: unknown): string | null {
   return amount.toFixed(2);
 }
 
+function isSchedulerBoardRow(value: unknown): value is SchedulerBoardRow {
+  return !!value && typeof value === "object";
+}
+
+function unknownRowsToBoardRows(rows: unknown[]): SchedulerBoardRow[] {
+  return toBoardRows(rows.filter(isSchedulerBoardRow));
+}
+
 export function QuickLoadRoot({
   schedulerState,
   tenantId,
@@ -368,6 +377,11 @@ export function QuickLoadRoot({
     RuntimeReplacementSlice[]
   >([]);
 
+  const [monthRuntimeRows, setMonthRuntimeRows] = useState<SchedulerBoardRow[]>(
+    [],
+  );
+  const [monthRuntimeRangeKey, setMonthRuntimeRangeKey] = useState("");
+
   type AvailabilityReplacementSlice = {
     workerId: string;
     date: string;
@@ -377,49 +391,21 @@ export function QuickLoadRoot({
   const [availabilityReplacementSlices, setAvailabilityReplacementSlices] =
     useState<AvailabilityReplacementSlice[]>([]);
 
-  const quickLoadState = useMemo(() => {
-    if (typeof schedulerState !== "object" || schedulerState === null) {
-      return buildQuickLoadState({});
-    }
+  const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
+    periodMode: "week",
+    groupBy: "worker",
+    workerIds: ["all"],
+    outletIds: ["all"],
+    year: new Date().getFullYear(),
+    month: new Date().getMonth() + 1,
+    weekStartDate: startDate || getSchedulerWeekStartDate(),
 
-    const record = schedulerState as Record<string, unknown>;
-
-    const baseRows = toBoardRows(
-      Array.isArray(record.slots)
-        ? record.slots
-        : Array.isArray(record.schedule_rows)
-          ? record.schedule_rows
-          : Array.isArray(record.rows)
-            ? record.rows
-            : [],
-    );
-
-    const projectedRows = runtimeReplacementSlices.reduce(
-      (rows, slice) =>
-        replaceBoardRowsForWorkerDate({
-          currentRows: rows,
-          replacementRows: slice.rows,
-          workerId: slice.workerId,
-          date: slice.date,
-        }),
-      baseRows,
-    );
-
-    const normalizedSchedulerState = {
-      ...record,
-      slots: projectBoardRows({
-        baseRows: projectedRows,
-        injectedRows: [],
-        optimisticDeletedRowIds: [],
-      }),
-    };
-
-    const nextQuickLoadState = buildQuickLoadState(
-      normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0],
-    );
-
-    return nextQuickLoadState;
-  }, [schedulerState, runtimeReplacementSlices]);
+    showMisc: false,
+    showAvailability: false,
+    responseFilter: "all",
+    payRateFilter: "all",
+    remarksFilter: "",
+  }));
 
   const availabilityOverlays = useMemo(() => {
     const record =
@@ -447,17 +433,6 @@ export function QuickLoadRoot({
       );
   }, [schedulerState, availabilityReplacementSlices]);
 
-  const schedulerLoadedWeekStartDate = useMemo(() => {
-    const firstShiftDate = quickLoadState.shifts
-      .map((shift) => shift.date)
-      .filter((date): date is string => typeof date === "string")
-      .sort()[0];
-
-    return firstShiftDate
-      ? normalizeToSchedulerWeekStart(firstShiftDate)
-      : getSchedulerWeekStartDate();
-  }, [quickLoadState.shifts]);
-
   const [whatsappCopyState, setWhatsappCopyState] = useState<"idle" | "copied">(
     "idle",
   );
@@ -479,21 +454,6 @@ export function QuickLoadRoot({
     isResend?: boolean;
   } | null>(null);
 
-  const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
-    periodMode: "week",
-    groupBy: "worker",
-    workerIds: ["all"],
-    outletIds: ["all"],
-    year: new Date().getFullYear(),
-    month: new Date().getMonth() + 1,
-    weekStartDate: schedulerLoadedWeekStartDate,
-
-    showMisc: false,
-    showAvailability: false,
-    responseFilter: "all",
-    payRateFilter: "all",
-    remarksFilter: "",
-  }));
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
   const [quickCreateTarget, setQuickCreateTarget] = useState<{
@@ -634,8 +594,7 @@ export function QuickLoadRoot({
           rows: [],
         };
       }
-
-      const replacementRows = toBoardRows(result.items as SchedulerBoardRow[]);
+      const replacementRows = unknownRowsToBoardRows(result.items);
 
       setRuntimeReplacementSlices((current) => {
         const otherSlices = current.filter(
@@ -838,7 +797,7 @@ export function QuickLoadRoot({
     setCutShift(null);
   };
   const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
-    filters.weekStartDate || startDate || schedulerLoadedWeekStartDate,
+    filters.weekStartDate || startDate || getSchedulerWeekStartDate(),
   );
   const effectiveMonthStartDate = [
     filters.year,
@@ -846,10 +805,119 @@ export function QuickLoadRoot({
     "01",
   ].join("-");
 
+  const effectiveMonthEndDate = [
+    filters.year,
+    String(filters.month).padStart(2, "0"),
+    String(new Date(filters.year, filters.month, 0).getDate()).padStart(2, "0"),
+  ].join("-");
+
+  const activeMonthRangeKey = `${effectiveMonthStartDate}:${effectiveMonthEndDate}`;
+
+  const shouldUseMonthRuntimeRows =
+    filters.periodMode === "month" &&
+    monthRuntimeRows.length > 0 &&
+    monthRuntimeRangeKey === activeMonthRangeKey;
+
+  const quickLoadState = useMemo(() => {
+    if (typeof schedulerState !== "object" || schedulerState === null) {
+      return buildQuickLoadState({});
+    }
+
+    const record = schedulerState as Record<string, unknown>;
+
+    const baseRows = toBoardRows(
+      Array.isArray(record.slots)
+        ? record.slots
+        : Array.isArray(record.schedule_rows)
+          ? record.schedule_rows
+          : Array.isArray(record.rows)
+            ? record.rows
+            : [],
+    );
+
+    const projectedRows = runtimeReplacementSlices.reduce(
+      (rows, slice) =>
+        replaceBoardRowsForWorkerDate({
+          currentRows: rows,
+          replacementRows: slice.rows,
+          workerId: slice.workerId,
+          date: slice.date,
+        }),
+      baseRows,
+    );
+
+    const normalizedSchedulerState = {
+      ...record,
+      slots: projectBoardRows({
+        baseRows: shouldUseMonthRuntimeRows ? monthRuntimeRows : projectedRows,
+        injectedRows: [],
+        optimisticDeletedRowIds: [],
+      }),
+    };
+
+    const nextQuickLoadState = buildQuickLoadState(
+      normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0],
+    );
+
+    return nextQuickLoadState;
+  }, [
+    schedulerState,
+    runtimeReplacementSlices,
+    shouldUseMonthRuntimeRows,
+    monthRuntimeRows,
+  ]);
+
   const effectiveToolbarStartDate =
     filters.periodMode === "month"
       ? effectiveMonthStartDate
       : effectiveWeekStartDate;
+
+  useEffect(() => {
+    if (filters.periodMode !== "month") {
+      return;
+    }
+
+    const rangeKey = activeMonthRangeKey;
+
+    if (monthRuntimeRangeKey === rangeKey) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadMonthRuntimeRows(): Promise<void> {
+      try {
+        const state = await fetchScheduleProjectionByDateRange({
+          startDate: effectiveMonthStartDate,
+          endDate: effectiveMonthEndDate,
+        });
+
+        if (cancelled) {
+          return;
+        }
+
+        setMonthRuntimeRows(state.slots ?? []);
+        setMonthRuntimeRangeKey(rangeKey);
+      } catch (error) {
+        console.error(
+          "[QuickLoadRoot] failed to load month schedule projection",
+          error,
+        );
+      }
+    }
+
+    void loadMonthRuntimeRows();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    filters.periodMode,
+    effectiveMonthStartDate,
+    effectiveMonthEndDate,
+    activeMonthRangeKey,
+    monthRuntimeRangeKey,
+  ]);
 
   const workerWeekRows = useMemo(() => {
     const rows = buildWorkerWeekRows({

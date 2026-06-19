@@ -150,11 +150,6 @@ type LegacyWorkerUpsertRequest = {
   };
 };
 
-type WorkerDeleteRequest = {
-  tenant_id: string;
-  worker_id: string;
-};
-
 type WorkerListItem = {
   worker_id?: string;
   worker_code?: string;
@@ -275,11 +270,6 @@ type UpsertApiResponse = {
     fixed_assignment_slots?: FixedAssignmentSlot[];
     fixedAssignmentSlots?: FixedAssignmentSlot[];
   };
-  reason?: string;
-};
-
-type DeleteApiResponse = {
-  ok?: boolean;
   reason?: string;
 };
 

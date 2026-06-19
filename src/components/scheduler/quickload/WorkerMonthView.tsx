@@ -4,6 +4,9 @@ import { useMemo } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { QuickLoadShift, QuickLoadWorkerMonthRow } from "./types";
 import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
+import { getQuickLoadPayRateOptions } from "./quickLoadPayRateConfig";
+import { getQuickLoadRemarkOptions } from "./quickLoadRemarksConfig";
+
 type WorkerMonthViewProps = {
   tenantId: string;
   year: number;
@@ -103,6 +106,91 @@ function formatDuration(hours: number): string {
   return `${Number.isInteger(hours) ? hours.toFixed(0) : hours.toFixed(1)}h`;
 }
 
+function formatTimeLabel(value: string): string {
+  const [hourText, minuteText] = value.split(":");
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
+    return value;
+  }
+
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+
+  return `${displayHour}:${String(minute).padStart(2, "0")} ${suffix}`;
+}
+
+type MonthPosition = {
+  label: string;
+  color?: string;
+};
+
+function normalizeConfigValue(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function getFirstRemark(value?: string): string {
+  return (
+    (value ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .find(Boolean) ?? ""
+  );
+}
+
+function buildMonthPosition(input: {
+  shift: QuickLoadShift;
+  worker: QuickLoadWorkerMonthRow["worker"];
+  tenantId: string;
+  offLabel: string;
+  defaultFtShiftLabel: string;
+}): MonthPosition {
+  const { shift, worker, tenantId, offLabel, defaultFtShiftLabel } = input;
+
+  if (
+    typeof shift.payRate === "number" &&
+    Number.isFinite(shift.payRate) &&
+    shift.payRate > 0
+  ) {
+    const matchedPayRate = getQuickLoadPayRateOptions(tenantId).find(
+      (option) => Number(option.value) === shift.payRate,
+    );
+
+    return {
+      label: matchedPayRate
+        ? `$${matchedPayRate.label}`
+        : `$${shift.payRate.toFixed(2)}`,
+      color: matchedPayRate?.color,
+    };
+  }
+
+  const firstRemark = getFirstRemark(shift.remarks);
+
+  if (firstRemark) {
+    const matchedRemark = getQuickLoadRemarkOptions(tenantId).find(
+      (option) =>
+        normalizeConfigValue(option.value) ===
+        normalizeConfigValue(firstRemark),
+    );
+
+    return {
+      label: matchedRemark?.label ?? firstRemark,
+      color: matchedRemark?.color,
+    };
+  }
+
+  if (shift.isOff) {
+    return {
+      label: offLabel,
+    };
+  }
+
+  return {
+    label: worker.workerType === "full_time" ? defaultFtShiftLabel : "-",
+  };
+}
+
 function buildMonthWorkerLabel(
   worker: QuickLoadWorkerMonthRow["worker"],
   tenantId: string,
@@ -177,7 +265,7 @@ export function WorkerMonthView({
             <div
               key={day.date}
               className={[
-                "min-h-[170px] border-b border-r border-slate-200 p-1 dark:border-slate-800",
+                "min-h-[132px] border-b border-r border-slate-200 p-1 dark:border-slate-800",
                 day.inMonth
                   ? "bg-white dark:bg-slate-950"
                   : "bg-slate-50 text-slate-300 dark:bg-slate-900/40",
@@ -197,45 +285,67 @@ export function WorkerMonthView({
               </div>
 
               <div className="space-y-0.5">
-                {day.shifts.map(({ shift, worker }) => (
-                  <div
-                    key={shift.id}
-                    title={[
-                      shift.workerName,
-                      shift.outletName,
-                      shift.shift,
-                      shift.remarks,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    className={[
-                      "rounded px-1.5 py-0.5 text-[10px] leading-[1.15]",
-                      shift.confirmation_status === "NOT_CONFIRMED"
-                        ? "border border-dashed border-slate-400"
-                        : "border border-transparent",
-                      shift.isOff
-                        ? "bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400"
-                        : shift.isClosed
-                          ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
-                          : shift.status === "UNASSIGNED"
-                            ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300"
-                            : "bg-[#0f8f5f] text-white shadow-sm",
-                    ].join(" ")}
-                  >
-                    <div className="truncate font-bold">
-                      {shift.start} - {shift.end} ·{" "}
-                      {formatDuration(shift.durationHours)}
+                {day.shifts.map(({ shift, worker }) => {
+                  const position = buildMonthPosition({
+                    shift,
+                    worker,
+                    tenantId,
+                    offLabel: t("scheduler.quickload.off"),
+                    defaultFtShiftLabel: "FULLTIMER SCHEDULING",
+                  });
+
+                  return (
+                    <div
+                      key={shift.id}
+                      title={[
+                        shift.workerName,
+                        shift.outletName,
+                        shift.shift,
+                        shift.remarks,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      className={[
+                        "rounded px-1.5 py-1 text-[10px] leading-[1.2]",
+                        shift.confirmation_status === "NOT_CONFIRMED"
+                          ? "border border-dashed border-slate-400"
+                          : "border border-transparent",
+                        shift.isOff
+                          ? "bg-slate-100 text-slate-500 dark:bg-slate-900 dark:text-slate-400"
+                          : shift.isClosed
+                            ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
+                            : shift.status === "UNASSIGNED"
+                              ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300"
+                              : "bg-[#0f8f5f] text-white shadow-sm",
+                      ].join(" ")}
+                    >
+                      <div className="truncate font-bold">
+                        {formatTimeLabel(shift.start)} -{" "}
+                        {formatTimeLabel(shift.end)} •{" "}
+                        {formatDuration(shift.durationHours)}
+                      </div>
+
+                      <div
+                        className="truncate font-semibold opacity-90"
+                        style={
+                          position.color ? { color: position.color } : undefined
+                        }
+                      >
+                        {position.label}
+                      </div>
+
+                      <div className="truncate opacity-90">
+                        {buildMonthWorkerLabel(worker, tenantId)}
+                      </div>
+
+                      {shift.remarks ? (
+                        <div className="truncate opacity-90">
+                          {shift.remarks}
+                        </div>
+                      ) : null}
                     </div>
-                    <div className="truncate opacity-90">
-                      {typeof shift.payRate === "number"
-                        ? `$${shift.payRate.toFixed(2)} · ${buildMonthWorkerLabel(worker, tenantId)}`
-                        : buildMonthWorkerLabel(worker, tenantId)}
-                    </div>
-                    <div className="truncate opacity-90">
-                      {shift.outletShortCode || shift.outletName}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );
