@@ -81,8 +81,10 @@ type RawSlot = Record<string, unknown> & {
   schedule_date?: string;
   work_date?: string;
 
-  is_deleted?: boolean | string;
-  deleted_at?: string;
+  isDeleted?: boolean | string;
+  delete_status?: string;
+  record_status?: string;
+  runtime_status?: string;
 
   outlet_id?: string;
   outlet_name?: string;
@@ -108,6 +110,14 @@ type RawSlot = Record<string, unknown> & {
   worker_name?: string;
 
   remarks?: string;
+  remark?: string;
+  remarks_text?: string;
+  shift_remarks?: string;
+  runtime_remarks?: string;
+  note?: string;
+  description?: string;
+  discipline_reason?: string;
+
   pay_rate?: string;
   pay_rate_source?: string;
   confirmation_status?: string;
@@ -119,7 +129,17 @@ type RawSchedulerState = {
   outlets?: RawOutlet[];
   slots?: RawSlot[];
 };
+function firstText(...values: unknown[]): string {
+  for (const value of values) {
+    const normalized = text(value);
 
+    if (normalized) {
+      return normalized;
+    }
+  }
+
+  return "";
+}
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -181,10 +201,25 @@ function buildWorkerSearchText(worker: RawWorker): string {
 }
 
 function isSoftDeleted(slot: RawSlot): boolean {
+  const isDeleted = String(slot.is_deleted ?? slot.isDeleted ?? "")
+    .trim()
+    .toLowerCase();
+
+  const deleteStatus = firstText(
+    slot.delete_status,
+    slot.record_status,
+    slot.runtime_status,
+  ).toUpperCase();
+
   return (
     slot.is_deleted === true ||
-    String(slot.is_deleted).trim().toLowerCase() === "true" ||
-    text(slot.deleted_at).length > 0
+    slot.isDeleted === true ||
+    isDeleted === "true" ||
+    text(slot.deleted_at).length > 0 ||
+    deleteStatus === "DELETED" ||
+    deleteStatus === "REMOVED" ||
+    deleteStatus === "CANCELLED" ||
+    deleteStatus === "CANCELED"
   );
 }
 
@@ -605,7 +640,16 @@ function normalizeShifts(
       const end = text(slot.end);
       const status = getOperationalStatus(slot);
       const shiftLabel = text(slot.shift);
-      const remarks = text(slot.remarks);
+      const remarks = firstText(
+        slot.remarks,
+        slot.remark,
+        slot.remarks_text,
+        slot.shift_remarks,
+        slot.runtime_remarks,
+        slot.note,
+        slot.description,
+        slot.discipline_reason,
+      );
       const payRateRaw = slot.pay_rate;
       const payRate =
         payRateRaw === undefined ||

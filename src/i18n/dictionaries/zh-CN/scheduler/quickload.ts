@@ -43,7 +43,16 @@ const quickload = {
 
   totalHours: "总工时",
   totalShifts: "班次数",
+  loadingMonth: "正在加载月度排班...",
+  weekdayMon: "周一",
+  weekdayTue: "周二",
+  weekdayWed: "周三",
+  weekdayThu: "周四",
+  weekdayFri: "周五",
+  weekdaySat: "周六",
+  weekdaySun: "周日",
 
+  fulltimerScheduling: "全职排班",
   boardView: "计划",
   quickLoadView: "运行",
 

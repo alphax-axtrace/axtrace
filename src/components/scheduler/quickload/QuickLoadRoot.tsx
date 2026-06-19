@@ -381,7 +381,7 @@ export function QuickLoadRoot({
     [],
   );
   const [monthRuntimeRangeKey, setMonthRuntimeRangeKey] = useState("");
-
+  const [monthRuntimeLoading, setMonthRuntimeLoading] = useState(false);
   type AvailabilityReplacementSlice = {
     workerId: string;
     date: string;
@@ -813,10 +813,8 @@ export function QuickLoadRoot({
 
   const activeMonthRangeKey = `${effectiveMonthStartDate}:${effectiveMonthEndDate}`;
 
-  const shouldUseMonthRuntimeRows =
-    filters.periodMode === "month" &&
-    monthRuntimeRows.length > 0 &&
-    monthRuntimeRangeKey === activeMonthRangeKey;
+  const monthRuntimeReady =
+    monthRuntimeRows.length > 0 && monthRuntimeRangeKey === activeMonthRangeKey;
 
   const quickLoadState = useMemo(() => {
     if (typeof schedulerState !== "object" || schedulerState === null) {
@@ -849,7 +847,12 @@ export function QuickLoadRoot({
     const normalizedSchedulerState = {
       ...record,
       slots: projectBoardRows({
-        baseRows: shouldUseMonthRuntimeRows ? monthRuntimeRows : projectedRows,
+        baseRows:
+          filters.periodMode === "month"
+            ? monthRuntimeReady
+              ? monthRuntimeRows
+              : []
+            : projectedRows,
         injectedRows: [],
         optimisticDeletedRowIds: [],
       }),
@@ -863,7 +866,8 @@ export function QuickLoadRoot({
   }, [
     schedulerState,
     runtimeReplacementSlices,
-    shouldUseMonthRuntimeRows,
+    filters.periodMode,
+    monthRuntimeReady,
     monthRuntimeRows,
   ]);
 
@@ -886,6 +890,8 @@ export function QuickLoadRoot({
     let cancelled = false;
 
     async function loadMonthRuntimeRows(): Promise<void> {
+      setMonthRuntimeLoading(true);
+
       try {
         const state = await fetchScheduleProjectionByDateRange({
           startDate: effectiveMonthStartDate,
@@ -896,13 +902,23 @@ export function QuickLoadRoot({
           return;
         }
 
-        setMonthRuntimeRows(state.slots ?? []);
-        setMonthRuntimeRangeKey(rangeKey);
+        requestAnimationFrame(() => {
+          if (cancelled) {
+            return;
+          }
+
+          setMonthRuntimeRows(state.slots ?? []);
+          setMonthRuntimeRangeKey(rangeKey);
+        });
       } catch (error) {
         console.error(
           "[QuickLoadRoot] failed to load month schedule projection",
           error,
         );
+      } finally {
+        if (!cancelled) {
+          setMonthRuntimeLoading(false);
+        }
       }
     }
 
@@ -1493,12 +1509,20 @@ export function QuickLoadRoot({
             ) : null}
 
             {isMonthMode ? (
-              <WorkerMonthView
-                tenantId={tenantId}
-                year={filters.year}
-                month={filters.month}
-                rows={workerMonthRows}
-              />
+              <div className="relative h-full min-h-0">
+                {monthRuntimeLoading ? (
+                  <div className="pointer-events-none absolute right-4 top-4 z-30 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-950/90 dark:text-slate-300">
+                    {t("scheduler.quickload.loadingMonth")}
+                  </div>
+                ) : null}
+
+                <WorkerMonthView
+                  tenantId={tenantId}
+                  year={filters.year}
+                  month={filters.month}
+                  rows={workerMonthRows}
+                />
+              </div>
             ) : (
               <WorkerWeekView
                 tenantId={tenantId}

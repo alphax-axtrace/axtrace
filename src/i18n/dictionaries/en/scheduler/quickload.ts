@@ -43,7 +43,16 @@ const quickload = {
 
   totalHours: "Total hours",
   totalShifts: "Shifts",
+  loadingMonth: "Loading month schedule...",
+  weekdayMon: "Mon",
+  weekdayTue: "Tue",
+  weekdayWed: "Wed",
+  weekdayThu: "Thu",
+  weekdayFri: "Fri",
+  weekdaySat: "Sat",
+  weekdaySun: "Sun",
 
+  fulltimerScheduling: "FULLTIMER SCHEDULING",
   boardView: "Plan",
   quickLoadView: "Runtime",
 

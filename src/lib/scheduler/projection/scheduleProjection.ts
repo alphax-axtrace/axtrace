@@ -94,7 +94,7 @@ export async function fetchScheduleProjectionByDateRange(
       payload: {
         start_date: startDate,
         end_date: endDate,
-        projection_mode: input.projectionMode ?? "legacy",
+        projection_mode: input.projectionMode ?? "full",
         mode: "init",
       },
     }),

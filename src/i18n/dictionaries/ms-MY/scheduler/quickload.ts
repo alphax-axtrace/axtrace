@@ -43,7 +43,16 @@ const quickload = {
 
   totalHours: "Jumlah jam",
   totalShifts: "Syif",
+  loadingMonth: "Memuat jadual bulanan...",
+  weekdayMon: "Isn",
+  weekdayTue: "Sel",
+  weekdayWed: "Rab",
+  weekdayThu: "Kha",
+  weekdayFri: "Jum",
+  weekdaySat: "Sab",
+  weekdaySun: "Ahd",
 
+  fulltimerScheduling: "PENJADUALAN SEPENUH MASA",
   boardView: "Pelan",
   quickLoadView: "Runtime",
 

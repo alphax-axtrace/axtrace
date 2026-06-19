@@ -43,7 +43,16 @@ const quickload = {
 
   totalHours: "ชั่วโมงรวม",
   totalShifts: "กะ",
+  loadingMonth: "กำลังโหลดตารางรายเดือน...",
+  weekdayMon: "จ.",
+  weekdayTue: "อ.",
+  weekdayWed: "พ.",
+  weekdayThu: "พฤ.",
+  weekdayFri: "ศ.",
+  weekdaySat: "ส.",
+  weekdaySun: "อา.",
 
+  fulltimerScheduling: "ตารางพนักงานประจำ",
   boardView: "แผน",
   quickLoadView: "ปฏิบัติงาน",
 

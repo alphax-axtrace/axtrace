@@ -43,7 +43,16 @@ const quickload = {
 
   totalHours: "総時間",
   totalShifts: "シフト数",
+  loadingMonth: "月間スケジュールを読み込み中...",
+  weekdayMon: "月",
+  weekdayTue: "火",
+  weekdayWed: "水",
+  weekdayThu: "木",
+  weekdayFri: "金",
+  weekdaySat: "土",
+  weekdaySun: "日",
 
+  fulltimerScheduling: "フルタイム配置",
   boardView: "計画",
   quickLoadView: "運用",
 
