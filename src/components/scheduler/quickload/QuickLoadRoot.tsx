@@ -76,9 +76,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
-import { buildQuickLoadState, buildWorkerWeekRows } from "./quickLoadTransform";
+import {
+  buildQuickLoadState,
+  buildWorkerMonthRows,
+  buildWorkerWeekRows,
+} from "./quickLoadTransform";
 import { QuickLoadToolbar } from "./QuickLoadToolbar";
 import { WorkerWeekView } from "./WorkerWeekView";
+import { WorkerMonthView } from "./WorkerMonthView";
 import SchedulerQuickAddModal, {
   type QuickAddDraft,
   type SchedulerQuickAddWorkerOption,
@@ -956,6 +961,40 @@ export function QuickLoadRoot({
     availabilityOverlays,
   ]);
 
+  const workerMonthRows = useMemo(() => {
+    const rows = buildWorkerMonthRows({
+      quickLoadState,
+      year: filters.year,
+      month: filters.month,
+      workerIds: filters.workerIds,
+      outletIds: filters.outletIds,
+    });
+
+    const rowsWithAvailability = rows.map((row) => {
+      return {
+        ...row,
+        days: row.days.map((day) => ({
+          ...day,
+          availability: availabilityOverlays.filter(
+            (overlay) =>
+              normalizeWorkerIdForAvailability(overlay.workerId) ===
+                normalizeWorkerIdForAvailability(row.worker.id) &&
+              overlay.date === day.date,
+          ),
+        })),
+      };
+    });
+
+    return rowsWithAvailability.filter((row) => row.worker.active !== false);
+  }, [
+    quickLoadState,
+    filters.year,
+    filters.month,
+    filters.workerIds,
+    filters.outletIds,
+    availabilityOverlays,
+  ]);
+
   useEffect(() => {
     onWorkerWeekRowsChange?.(workerWeekRows);
   }, [workerWeekRows, onWorkerWeekRowsChange]);
@@ -985,6 +1024,7 @@ export function QuickLoadRoot({
   }, [cutShift, workerWeekRows, moveRecommendations]);
 
   const hasWorkers = quickLoadState.workers.length > 0;
+  const isMonthMode = filters.periodMode === "month";
 
   const quickCreateWorkerOptions = useMemo<
     SchedulerQuickAddWorkerOption[]
@@ -1242,8 +1282,6 @@ export function QuickLoadRoot({
                 tenantId={tenantId}
                 filters={{
                   ...filters,
-                  periodMode: "week",
-                  groupBy: "worker",
                   weekStartDate: effectiveWeekStartDate,
                 }}
                 workers={quickLoadState.workers}
@@ -1296,7 +1334,11 @@ export function QuickLoadRoot({
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.loading")}
           </div>
-        ) : workerWeekRows.length === 0 ? (
+        ) : (
+            isMonthMode
+              ? workerMonthRows.length === 0
+              : workerWeekRows.length === 0
+          ) ? (
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.noData")}
           </div>
@@ -1372,38 +1414,46 @@ export function QuickLoadRoot({
               </div>
             ) : null}
 
-            <WorkerWeekView
-              tenantId={tenantId}
-              startDate={effectiveWeekStartDate}
-              rows={visibleWorkerWeekRows}
-              lastPasteTarget={lastPasteTarget}
-              onLastPasteTargetConsumed={() => setLastPasteTarget(null)}
-              filters={filters}
-              moveRecommendations={moveRecommendations}
-              cutShiftId={cutShift?.shift.id ?? null}
-              cutShiftDate={cutShift?.date ?? null}
-              onCutShift={(input) => {
-                setCutShift((current) => {
-                  if (current?.shift.id === input.shift.id) {
-                    return null;
-                  }
+            {isMonthMode ? (
+              <WorkerMonthView
+                year={filters.year}
+                month={filters.month}
+                rows={workerMonthRows}
+              />
+            ) : (
+              <WorkerWeekView
+                tenantId={tenantId}
+                startDate={effectiveWeekStartDate}
+                rows={visibleWorkerWeekRows}
+                lastPasteTarget={lastPasteTarget}
+                onLastPasteTargetConsumed={() => setLastPasteTarget(null)}
+                filters={filters}
+                moveRecommendations={moveRecommendations}
+                cutShiftId={cutShift?.shift.id ?? null}
+                cutShiftDate={cutShift?.date ?? null}
+                onCutShift={(input) => {
+                  setCutShift((current) => {
+                    if (current?.shift.id === input.shift.id) {
+                      return null;
+                    }
 
-                  return input;
-                });
-              }}
-              onPasteShift={handlePasteShift}
-              onQuickAdd={openQuickCreate}
-              onQuickDelete={handleQuickDelete}
-              onQuickEdit={openQuickEdit}
-              onUpdateConfirmationStatus={onUpdateConfirmationStatus}
-              onRefreshWorkerDate={refreshWorkerDateProjection}
-              onCopyAvailabilityLink={handleCopyAvailabilityLink}
-              copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
-              onSendWorkerWhatsapp={(input) => {
-                void handleSendWorkerWhatsapp(input);
-              }}
-              sendingWhatsappWorkerId={sendingWhatsappWorkerId}
-            />
+                    return input;
+                  });
+                }}
+                onPasteShift={handlePasteShift}
+                onQuickAdd={openQuickCreate}
+                onQuickDelete={handleQuickDelete}
+                onQuickEdit={openQuickEdit}
+                onUpdateConfirmationStatus={onUpdateConfirmationStatus}
+                onRefreshWorkerDate={refreshWorkerDateProjection}
+                onCopyAvailabilityLink={handleCopyAvailabilityLink}
+                copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
+                onSendWorkerWhatsapp={(input) => {
+                  void handleSendWorkerWhatsapp(input);
+                }}
+                sendingWhatsappWorkerId={sendingWhatsappWorkerId}
+              />
+            )}
           </>
         )}
       </div>

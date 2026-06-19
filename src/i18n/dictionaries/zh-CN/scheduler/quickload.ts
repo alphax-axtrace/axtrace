@@ -28,7 +28,11 @@ const quickload = {
   month: "月",
   week: "周",
   year: "年",
+  periodWeek: "周",
+  periodMonth: "月",
 
+  groupWorker: "员工",
+  groupOutlet: "门店",
   groupBy: "分组方式",
 
   worker: "员工",

@@ -5,22 +5,18 @@ const workspace = {
   remaining: "Belum Ditugaskan",
 
   dateRange: "Julat Tarikh",
-  dateRangeDescription:
-    "Pilih julat minggu penjadualan",
+  dateRangeDescription: "Pilih julat minggu penjadualan",
 
   range: "Julat",
-  rangeHelper:
-    "Pilih mengikut minggu (Isnin–Ahad)",
+  rangeHelper: "Pilih mengikut minggu (Isnin–Ahad)",
 
-  displayOnlyMode:
-    "Mod Paparan Sahaja",
+  displayOnlyMode: "Mod Paparan Sahaja",
 
   tenant: "Tenant",
   locked: "Dikunci",
 
   filters: "Penapis",
-  filterDescription:
-    "Tapis papan dan syif terbuka",
+  filterDescription: "Tapis papan dan syif terbuka",
 
   workerType: "Jenis Pekerja",
   zone: "Zon",
@@ -29,394 +25,271 @@ const workspace = {
   all: "Semua",
 
   rules: "Peraturan",
-  rulesDescription:
-    "Kekangan penjadualan",
+  rulesDescription: "Kekangan penjadualan",
 
-  enforceTrainedOutlet:
-    "Outlet Terlatih Sahaja",
+  enforceTrainedOutlet: "Outlet Terlatih Sahaja",
 
-  enforceTrainedOutletHelper:
-    "Hanya tugaskan pekerja terlatih",
+  enforceTrainedOutletHelper: "Hanya tugaskan pekerja terlatih",
 
-  enforceBannedOutlet:
-    "Peraturan Outlet Larangan",
+  enforceBannedOutlet: "Peraturan Outlet Larangan",
 
-  enforceBannedOutletHelper:
-    "Elakkan outlet yang dilarang",
+  enforceBannedOutletHelper: "Elakkan outlet yang dilarang",
 
-  enforceHalalRule:
-    "Peraturan Halal",
+  enforceHalalRule: "Peraturan Halal",
 
-  enforceHalalRuleHelper:
-    "Ikuti kekangan halal",
+  enforceHalalRuleHelper: "Ikuti kekangan halal",
 
-  enforceStudentCap:
-    "Had Pelajar",
+  enforceStudentCap: "Had Pelajar",
 
-  enforceStudentCapHelper:
-    "Hadkan penugasan pelajar",
+  enforceStudentCapHelper: "Hadkan penugasan pelajar",
 
   weights: "Pemberat",
 
-  weightsDescription:
-    "Laraskan keutamaan pemarkahan",
+  weightsDescription: "Laraskan keutamaan pemarkahan",
 
-  fairnessHelper:
-    "Seimbangkan beban kerja",
+  fairnessHelper: "Seimbangkan beban kerja",
 
   distance: "Jarak",
 
-  distanceHelper:
-    "Pertimbangkan jarak pekerja",
+  distanceHelper: "Pertimbangkan jarak pekerja",
 
   discipline: "Disiplin",
 
-  disciplineHelper:
-    "Utamakan skor disiplin",
+  disciplineHelper: "Utamakan skor disiplin",
 
   actions: "Tindakan",
 
-  actionsDescription:
-    "Laksanakan tindakan penjadualan",
+  actionsDescription: "Laksanakan tindakan penjadualan",
 
-  loadDemo:
-    "Muatkan Data Demo",
+  loadDemo: "Muatkan Data Demo",
 
-  generateSlots:
-    "Jana Syif",
+  generateSlots: "Jana Syif",
 
-  aiModelEstimate:
-    "Anggaran AI",
+  aiModelEstimate: "Anggaran AI",
 
-  unassigned:
-    "Belum Ditugaskan",
+  unassigned: "Belum Ditugaskan",
 
   messages: {
-    highRisk:
-      "Risiko tinggi bagi syif yang belum ditugaskan",
+    highRisk: "Risiko tinggi bagi syif yang belum ditugaskan",
 
-    remaining:
-      "Masih terdapat syif yang belum ditugaskan",
+    remaining: "Masih terdapat syif yang belum ditugaskan",
 
-    ready:
-      "Jadual sedia untuk diterbitkan",
+    ready: "Jadual sedia untuk diterbitkan",
   },
 
   notify: {
-    description:
-      "Anda akan menghantar notifikasi kepada pekerja.",
+    description: "Anda akan menghantar notifikasi kepada pekerja.",
 
-    ready:
-      "Sedia (pekerja)",
+    ready: "Sedia (pekerja)",
 
-    skipped:
-      "Dilangkau (pekerja)",
+    skipped: "Dilangkau (pekerja)",
 
-    sent:
-      "Dihantar",
+    sent: "Dihantar",
 
-    failed:
-      "Gagal",
+    failed: "Gagal",
 
-    warning:
-      "Notifikasi hanya akan dihantar selepas pengesahan.",
+    warning: "Notifikasi hanya akan dihantar selepas pengesahan.",
 
-    none:
-      "Tiada penerima",
+    none: "Tiada penerima",
 
-    noPhone:
-      "Tiada nombor telefon",
+    noPhone: "Tiada nombor telefon",
 
-    reason:
-      "Sebab",
+    reason: "Sebab",
 
-    missingTenantOrDate:
-      "Tenant atau tarikh tiada",
+    missingTenantOrDate: "Tenant atau tarikh tiada",
 
-    previewFailed:
-      "Pratonton gagal",
+    previewFailed: "Pratonton gagal",
   },
 
   datePicker: {
-    selectWeek:
-      "Pilih Minggu",
+    selectWeek: "Pilih Minggu",
+    selectMonth: "Pilih Bulan",
+    selectedRange: "Julat Dipilih",
 
-    selectedRange:
-      "Julat Dipilih",
-
-    quickSelect:
-      "Pilihan Pantas",
+    quickSelect: "Pilihan Pantas",
 
     clickDateToSelectWeek:
       "Klik mana-mana tarikh untuk memilih minggu (Isnin–Ahad)",
+    clickDateToSelectMonth: "Klik mana-mana tarikh untuk memilih seluruh bulan",
+    openWeeklyDatePicker: "Buka pemilih minggu",
 
-    openWeeklyDatePicker:
-      "Buka pemilih minggu",
+    weeklySelectionHelper: "Pilih mengikut minggu",
 
-    weeklySelectionHelper:
-      "Pilih mengikut minggu",
+    thisWeek: "Minggu Ini",
 
-    thisWeek:
-      "Minggu Ini",
+    thisWeekHelper: "Isnin–Ahad semasa",
 
-    thisWeekHelper:
-      "Isnin–Ahad semasa",
+    nextWeek: "Minggu Hadapan",
 
-    nextWeek:
-      "Minggu Hadapan",
+    nextWeekHelper: "Isnin–Ahad seterusnya",
 
-    nextWeekHelper:
-      "Isnin–Ahad seterusnya",
+    previousWeek: "Minggu Lepas",
 
-    previousWeek:
-      "Minggu Lepas",
+    previousWeekHelper: "Minggu penuh sebelumnya",
 
-    previousWeekHelper:
-      "Minggu penuh sebelumnya",
+    thisMonth: "Bulan Ini",
 
-    thisMonth:
-      "Bulan Ini",
+    thisMonthHelper: "Bulan semasa",
 
-    thisMonthHelper:
-      "Bulan semasa",
+    lastMonth: "Bulan Lepas",
 
-    lastMonth:
-      "Bulan Lepas",
+    lastMonthHelper: "Bulan sebelumnya",
 
-    lastMonthHelper:
-      "Bulan sebelumnya",
-
-    selectedWeek:
-      "Minggu Dipilih",
+    selectedWeek: "Minggu Dipilih",
   },
 
   admin: {
-    title:
-      "Pentadbir Penjadual",
+    title: "Pentadbir Penjadual",
 
-    description:
-      "Lihat data induk dan jana jadual",
+    description: "Lihat data induk dan jana jadual",
 
-    workspaceTitle:
-      "Ruang Kerja Penjadual",
+    workspaceTitle: "Ruang Kerja Penjadual",
 
-    workspaceDescription:
-      "Rancang, lihat dan laraskan jadual",
+    workspaceDescription: "Rancang, lihat dan laraskan jadual",
 
-    backToAdmin:
-      "Kembali ke Pentadbir",
+    backToAdmin: "Kembali ke Pentadbir",
 
-    loading:
-      "Memuatkan...",
+    loading: "Memuatkan...",
 
-    generating:
-      "Menjana...",
+    generating: "Menjana...",
 
-    generateSchedule:
-      "Jana Jadual",
+    generateSchedule: "Jana Jadual",
 
-    scheduleStatus:
-      "Status Jadual",
+    scheduleStatus: "Status Jadual",
 
-    masterData:
-      "Data Induk",
+    masterData: "Data Induk",
 
-    schedulesTable:
-      "Jadual Penjadualan",
+    schedulesTable: "Jadual Penjadualan",
 
-    viewMasterData:
-      "Lihat Data Induk",
+    viewMasterData: "Lihat Data Induk",
 
-    viewSchedulesTable:
-      "Lihat Jadual",
+    viewSchedulesTable: "Lihat Jadual",
 
-    searchMasterData:
-      "Cari Data Induk",
+    searchMasterData: "Cari Data Induk",
 
-    searchWorkersOutlet:
-      "Cari Pekerja / Outlet",
+    searchWorkersOutlet: "Cari Pekerja / Outlet",
 
-    pending:
-      "Menunggu",
+    pending: "Menunggu",
 
-    confirmed:
-      "Disahkan",
+    confirmed: "Disahkan",
 
-    declined:
-      "Ditolak",
+    declined: "Ditolak",
 
-    allResponse:
-      "Semua Respons",
+    allResponse: "Semua Respons",
 
-    addWorker:
-      "Tambah Pekerja",
+    addWorker: "Tambah Pekerja",
 
-    editSelected:
-      "Edit Pilihan",
+    editSelected: "Edit Pilihan",
 
-    delete:
-      "Padam",
+    delete: "Padam",
 
-    save:
-      "Simpan",
+    save: "Simpan",
 
-    cancel:
-      "Batal",
+    cancel: "Batal",
 
-    active:
-      "Aktif",
+    active: "Aktif",
 
-    inactive:
-      "Tidak Aktif",
+    inactive: "Tidak Aktif",
 
-    fullTime:
-      "Sepenuh Masa",
+    fullTime: "Sepenuh Masa",
 
-    partTime:
-      "Separuh Masa",
+    partTime: "Separuh Masa",
 
     na: "-",
 
-    workerLabel:
-      "Label Pekerja",
+    workerLabel: "Label Pekerja",
 
-    workerLabelAutoGenerated:
-      "Dijana Automatik",
+    workerLabelAutoGenerated: "Dijana Automatik",
 
-    workerNo:
-      "ID Pekerja",
+    workerNo: "ID Pekerja",
 
-    workerName:
-      "Nama Pekerja",
+    workerName: "Nama Pekerja",
 
-    employer:
-      "Majikan",
+    employer: "Majikan",
 
-    permitType:
-      "Jenis Permit",
+    permitType: "Jenis Permit",
 
-    paymentType:
-      "Jenis Bayaran",
+    paymentType: "Jenis Bayaran",
 
-    preferredLocation:
-      "Lokasi Pilihan",
+    preferredLocation: "Lokasi Pilihan",
 
-    phone:
-      "Telefon",
+    phone: "Telefon",
 
-    remark:
-      "Catatan",
+    remark: "Catatan",
 
-    selectEmployer:
-      "Pilih Majikan",
+    selectEmployer: "Pilih Majikan",
 
-    selectPermitType:
-      "Pilih Jenis Permit",
+    selectPermitType: "Pilih Jenis Permit",
 
-    selectPaymentType:
-      "Pilih Jenis Bayaran",
+    selectPaymentType: "Pilih Jenis Bayaran",
 
-    selectPreferredLocation:
-      "Pilih Lokasi Pilihan",
+    selectPreferredLocation: "Pilih Lokasi Pilihan",
 
-    workerNameRequired:
-      "Nama pekerja diperlukan",
+    workerNameRequired: "Nama pekerja diperlukan",
 
-    workerTypeRequired:
-      "Jenis pekerja diperlukan",
+    workerTypeRequired: "Jenis pekerja diperlukan",
 
-    workerNoExists:
-      "ID pekerja sudah wujud: {code}",
+    workerNoExists: "ID pekerja sudah wujud: {code}",
 
-    deleteWorkerConfirm:
-      "Padam {name}?",
+    deleteWorkerConfirm: "Padam {name}?",
 
-    failedToDeleteWorker:
-      "Gagal memadam pekerja",
+    failedToDeleteWorker: "Gagal memadam pekerja",
 
-    failedToSaveWorker:
-      "Gagal menyimpan pekerja",
+    failedToSaveWorker: "Gagal menyimpan pekerja",
 
-    failedToLoadMasterData:
-      "Gagal memuatkan data induk",
+    failedToLoadMasterData: "Gagal memuatkan data induk",
 
-    failedToLoadResults:
-      "Gagal memuatkan hasil jadual",
+    failedToLoadResults: "Gagal memuatkan hasil jadual",
 
-    failedToGenerateSchedule:
-      "Gagal menjana jadual",
+    failedToGenerateSchedule: "Gagal menjana jadual",
 
-    noMasterDataMatch:
-      "Tiada data induk yang sepadan",
+    noMasterDataMatch: "Tiada data induk yang sepadan",
 
-    noAssignmentsMatch:
-      "Tiada penugasan yang sepadan",
+    noAssignmentsMatch: "Tiada penugasan yang sepadan",
 
-    defaultRangeHelper:
-      "Lalai ialah minggu semasa (Isnin–Ahad)",
+    defaultRangeHelper: "Lalai ialah minggu semasa (Isnin–Ahad)",
 
-    outlets:
-      "Outlet",
+    outlets: "Outlet",
 
-    requirements:
-      "Keperluan",
+    requirements: "Keperluan",
 
-    availability:
-      "Ketersediaan",
+    availability: "Ketersediaan",
 
-    schedules:
-      "Jadual",
+    schedules: "Jadual",
 
-    restaurant:
-      "Restoran",
+    restaurant: "Restoran",
 
-    response:
-      "Respons",
+    response: "Respons",
 
-    resend:
-      "Hantar Semula",
+    resend: "Hantar Semula",
 
-    change:
-      "Ubah",
+    change: "Ubah",
 
-    yes:
-      "Ya",
+    yes: "Ya",
 
-    no:
-      "Tidak",
+    no: "Tidak",
 
-    date:
-      "Tarikh",
+    date: "Tarikh",
 
-    name:
-      "Nama",
+    name: "Nama",
 
-    id:
-      "ID",
+    id: "ID",
 
-    priority:
-      "Keutamaan",
+    priority: "Keutamaan",
 
-    headcount:
-      "Bilangan Pekerja",
+    headcount: "Bilangan Pekerja",
 
-    skill:
-      "Kemahiran",
+    skill: "Kemahiran",
 
-    available:
-      "Tersedia",
+    available: "Tersedia",
 
-    preferredShift:
-      "Syif Pilihan",
+    preferredShift: "Syif Pilihan",
 
-    availabilityRecords:
-      "rekod",
+    availabilityRecords: "rekod",
 
-    zone:
-      "Zon",
+    zone: "Zon",
 
-    type:
-      "Jenis",
+    type: "Jenis",
   },
 };
 

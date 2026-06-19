@@ -89,6 +89,7 @@ import "react-day-picker/dist/style.css";
 
 type PickerVariant = "default" | "sidebar";
 type PresetMode = "all" | "weekly";
+type SelectionMode = "week" | "month";
 
 type Props = {
   startDate: string;
@@ -96,8 +97,8 @@ type Props = {
   onChange: (start: string, end: string) => void;
   variant?: PickerVariant;
   presetMode?: PresetMode;
+  selectionMode?: SelectionMode;
 };
-
 type PresetKey =
   | "this_week"
   | "next_week"
@@ -165,6 +166,22 @@ function getEndOfWeek(date: Date): Date {
   return addDays(start, 6);
 }
 
+function getPreviewStartDate(date: Date, selectionMode: SelectionMode): Date {
+  if (selectionMode === "month") {
+    return getStartOfMonth(date);
+  }
+
+  return getStartOfWeek(date);
+}
+
+function getPreviewEndDate(date: Date, selectionMode: SelectionMode): Date {
+  if (selectionMode === "month") {
+    return getEndOfMonth(date);
+  }
+
+  return getEndOfWeek(date);
+}
+
 function presetThisWeek(): { start: Date; end: Date } {
   const today = startOfDay(new Date());
   return {
@@ -208,9 +225,12 @@ function presetLastMonth(): { start: Date; end: Date } {
 function detectActivePreset(
   startDate: string,
   endDate: string,
-  presetMode: PresetMode
+  presetMode: PresetMode,
 ): PresetKey | null {
-  const candidates: Array<{ key: PresetKey; value: { start: Date; end: Date } }> = [
+  const candidates: Array<{
+    key: PresetKey;
+    value: { start: Date; end: Date };
+  }> = [
     { key: "this_week", value: presetThisWeek() },
     { key: "next_week", value: presetNextWeek() },
     { key: "previous_week", value: presetPreviousWeek() },
@@ -248,7 +268,10 @@ function getPopupWidth(variant: PickerVariant): number {
   return variant === "sidebar" ? 320 : 560;
 }
 
-function computePopupPosition(rect: DOMRect, variant: PickerVariant): PopupPosition {
+function computePopupPosition(
+  rect: DOMRect,
+  variant: PickerVariant,
+): PopupPosition {
   const popupWidth = getPopupWidth(variant);
   const viewportWidth = window.innerWidth;
   const gap = 8;
@@ -279,6 +302,7 @@ export default function SchedulerDateRangePicker(props: Props) {
     onChange,
     variant = "default",
     presetMode = "all",
+    selectionMode = "week",
   } = props;
 
   const { t } = useI18n();
@@ -289,13 +313,15 @@ export default function SchedulerDateRangePicker(props: Props) {
 
   const [open, setOpen] = useState<boolean>(false);
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
-  const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(null);
-const [visibleMonth, setVisibleMonth] = useState<Date>(() => {
-  const selected = fromIsoDate(startDate);
-  return selected
-    ? new Date(selected.getFullYear(), selected.getMonth(), 1)
-    : new Date();
-});
+  const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(
+    null,
+  );
+  const [visibleMonth, setVisibleMonth] = useState<Date>(() => {
+    const selected = fromIsoDate(startDate);
+    return selected
+      ? new Date(selected.getFullYear(), selected.getMonth(), 1)
+      : new Date();
+  });
   const selectedRange = useMemo<DateRange | undefined>(() => {
     const from = fromIsoDate(startDate);
     const to = fromIsoDate(endDate);
@@ -306,7 +332,6 @@ const [visibleMonth, setVisibleMonth] = useState<Date>(() => {
   const selectedAnchorDate = useMemo(() => {
     return fromIsoDate(startDate);
   }, [startDate]);
-
 
   const activePreset = useMemo(() => {
     return detectActivePreset(startDate, endDate, presetMode);
@@ -382,16 +407,18 @@ const [visibleMonth, setVisibleMonth] = useState<Date>(() => {
   function handleSelect(date: Date | undefined) {
     if (!date) return;
 
-    const start = getStartOfWeek(date);
-    const end = getEndOfWeek(date);
+    if (selectionMode === "month") {
+      applyRange(getStartOfMonth(date), getEndOfMonth(date));
+      return;
+    }
 
-    applyRange(start, end);
+    applyRange(getStartOfWeek(date), getEndOfWeek(date));
   }
-const openPicker = useCallback(() => {
-  const selected = selectedAnchorDate ?? new Date();
-  setVisibleMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
-  setOpen(true);
-}, [selectedAnchorDate]);
+  const openPicker = useCallback(() => {
+    const selected = selectedAnchorDate ?? new Date();
+    setVisibleMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
+    setOpen(true);
+  }, [selectedAnchorDate]);
 
   const isSidebar = variant === "sidebar";
   const showMonthPresets = presetMode === "all";
@@ -420,7 +447,13 @@ const openPicker = useCallback(() => {
                     {triggerLabel}
                   </div>
                   <div className="mt-1 text-[11px] text-slate-500">
-                    {t("scheduler.workspace.datePicker.clickDateToSelectWeek")}
+                    {selectionMode === "month"
+                      ? t(
+                          "scheduler.workspace.datePicker.clickDateToSelectMonth",
+                        )
+                      : t(
+                          "scheduler.workspace.datePicker.clickDateToSelectWeek",
+                        )}
                   </div>
                 </div>
 
@@ -432,7 +465,10 @@ const openPicker = useCallback(() => {
                   <div className="grid grid-cols-1 gap-1.5">
                     <button
                       type="button"
-                      className={presetBtnClass(activePreset === "this_week", variant)}
+                      className={presetBtnClass(
+                        activePreset === "this_week",
+                        variant,
+                      )}
                       onClick={() => {
                         const { start, end } = presetThisWeek();
                         applyRange(start, end);
@@ -448,7 +484,10 @@ const openPicker = useCallback(() => {
 
                     <button
                       type="button"
-                      className={presetBtnClass(activePreset === "next_week", variant)}
+                      className={presetBtnClass(
+                        activePreset === "next_week",
+                        variant,
+                      )}
                       onClick={() => {
                         const { start, end } = presetNextWeek();
                         applyRange(start, end);
@@ -464,7 +503,10 @@ const openPicker = useCallback(() => {
 
                     <button
                       type="button"
-                      className={presetBtnClass(activePreset === "previous_week", variant)}
+                      className={presetBtnClass(
+                        activePreset === "previous_week",
+                        variant,
+                      )}
                       onClick={() => {
                         const { start, end } = presetPreviousWeek();
                         applyRange(start, end);
@@ -482,7 +524,10 @@ const openPicker = useCallback(() => {
                       <>
                         <button
                           type="button"
-                          className={presetBtnClass(activePreset === "this_month", variant)}
+                          className={presetBtnClass(
+                            activePreset === "this_month",
+                            variant,
+                          )}
                           onClick={() => {
                             const { start, end } = presetThisMonth();
                             applyRange(start, end);
@@ -492,13 +537,18 @@ const openPicker = useCallback(() => {
                             {t("scheduler.workspace.datePicker.thisMonth")}
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-500">
-                            {t("scheduler.workspace.datePicker.thisMonthHelper")}
+                            {t(
+                              "scheduler.workspace.datePicker.thisMonthHelper",
+                            )}
                           </div>
                         </button>
 
                         <button
                           type="button"
-                          className={presetBtnClass(activePreset === "last_month", variant)}
+                          className={presetBtnClass(
+                            activePreset === "last_month",
+                            variant,
+                          )}
                           onClick={() => {
                             const { start, end } = presetLastMonth();
                             applyRange(start, end);
@@ -508,7 +558,9 @@ const openPicker = useCallback(() => {
                             {t("scheduler.workspace.datePicker.lastMonth")}
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-500">
-                            {t("scheduler.workspace.datePicker.lastMonthHelper")}
+                            {t(
+                              "scheduler.workspace.datePicker.lastMonthHelper",
+                            )}
                           </div>
                         </button>
                       </>
@@ -517,48 +569,57 @@ const openPicker = useCallback(() => {
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-white p-3">
-<DayPicker
-  mode="single"
-  month={visibleMonth}
-  onMonthChange={setVisibleMonth}
-  selected={selectedAnchorDate}
-  onSelect={handleSelect}
-onDayMouseEnter={(date) => setHoverDate(date)}
-onDayMouseLeave={() => setHoverDate(null)}                    
+                  <DayPicker
+                    mode="single"
+                    month={visibleMonth}
+                    onMonthChange={setVisibleMonth}
+                    selected={selectedAnchorDate}
+                    onSelect={handleSelect}
+                    onDayMouseEnter={(date) => setHoverDate(date)}
+                    onDayMouseLeave={() => setHoverDate(null)}
                     numberOfMonths={1}
                     weekStartsOn={1}
                     showOutsideDays
                     showWeekNumber={false}
-modifiersClassNames={{
-  weekStart: "rdp-range_start",
-  weekEnd: "rdp-range_end",
-  weekMiddle: "rdp-range_middle",
-  hoverStart: "rdp-hover_start",
-  hoverEnd: "rdp-hover_end",
-  hoverMiddle: "rdp-hover_middle",
-}}
-modifiers={{
-  weekStart: selectedRange?.from,
-  weekEnd: selectedRange?.to,
-  weekMiddle:
-    selectedRange?.from && selectedRange?.to
-      ? {
-          from: addDays(selectedRange.from, 1),
-          to: addDays(selectedRange.to, -1),
-        }
-      : undefined,
+                    modifiersClassNames={{
+                      weekStart: "rdp-range_start",
+                      weekEnd: "rdp-range_end",
+                      weekMiddle: "rdp-range_middle",
+                      hoverStart: "rdp-hover_start",
+                      hoverEnd: "rdp-hover_end",
+                      hoverMiddle: "rdp-hover_middle",
+                    }}
+                    modifiers={{
+                      weekStart: selectedRange?.from,
+                      weekEnd: selectedRange?.to,
+                      weekMiddle:
+                        selectedRange?.from && selectedRange?.to
+                          ? {
+                              from: addDays(selectedRange.from, 1),
+                              to: addDays(selectedRange.to, -1),
+                            }
+                          : undefined,
 
-  // 👇 HOVER PREVIEW
-  hoverStart: hoverDate ? getStartOfWeek(hoverDate) : undefined,
-  hoverEnd: hoverDate ? getEndOfWeek(hoverDate) : undefined,
-  hoverMiddle:
-    hoverDate
-      ? {
-          from: addDays(getStartOfWeek(hoverDate), 1),
-          to: addDays(getEndOfWeek(hoverDate), -1),
-        }
-      : undefined,
-}}
+                      // 👇 HOVER PREVIEW
+                      hoverStart: hoverDate
+                        ? getPreviewStartDate(hoverDate, selectionMode)
+                        : undefined,
+                      hoverEnd: hoverDate
+                        ? getPreviewEndDate(hoverDate, selectionMode)
+                        : undefined,
+                      hoverMiddle: hoverDate
+                        ? {
+                            from: addDays(
+                              getPreviewStartDate(hoverDate, selectionMode),
+                              1,
+                            ),
+                            to: addDays(
+                              getPreviewEndDate(hoverDate, selectionMode),
+                              -1,
+                            ),
+                          }
+                        : undefined,
+                    }}
                     classNames={{
                       months: "flex flex-col",
                       month: "space-y-3",
@@ -596,7 +657,10 @@ modifiers={{
                   <div className="space-y-1.5">
                     <button
                       type="button"
-                      className={presetBtnClass(activePreset === "this_week", variant)}
+                      className={presetBtnClass(
+                        activePreset === "this_week",
+                        variant,
+                      )}
                       onClick={() => {
                         const { start, end } = presetThisWeek();
                         applyRange(start, end);
@@ -612,7 +676,10 @@ modifiers={{
 
                     <button
                       type="button"
-                      className={presetBtnClass(activePreset === "next_week", variant)}
+                      className={presetBtnClass(
+                        activePreset === "next_week",
+                        variant,
+                      )}
                       onClick={() => {
                         const { start, end } = presetNextWeek();
                         applyRange(start, end);
@@ -628,7 +695,10 @@ modifiers={{
 
                     <button
                       type="button"
-                      className={presetBtnClass(activePreset === "previous_week", variant)}
+                      className={presetBtnClass(
+                        activePreset === "previous_week",
+                        variant,
+                      )}
                       onClick={() => {
                         const { start, end } = presetPreviousWeek();
                         applyRange(start, end);
@@ -646,7 +716,10 @@ modifiers={{
                       <>
                         <button
                           type="button"
-                          className={presetBtnClass(activePreset === "this_month", variant)}
+                          className={presetBtnClass(
+                            activePreset === "this_month",
+                            variant,
+                          )}
                           onClick={() => {
                             const { start, end } = presetThisMonth();
                             applyRange(start, end);
@@ -656,13 +729,18 @@ modifiers={{
                             {t("scheduler.workspace.datePicker.thisMonth")}
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-500">
-                            {t("scheduler.workspace.datePicker.thisMonthHelper")}
+                            {t(
+                              "scheduler.workspace.datePicker.thisMonthHelper",
+                            )}
                           </div>
                         </button>
 
                         <button
                           type="button"
-                          className={presetBtnClass(activePreset === "last_month", variant)}
+                          className={presetBtnClass(
+                            activePreset === "last_month",
+                            variant,
+                          )}
                           onClick={() => {
                             const { start, end } = presetLastMonth();
                             applyRange(start, end);
@@ -672,7 +750,9 @@ modifiers={{
                             {t("scheduler.workspace.datePicker.lastMonth")}
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-500">
-                            {t("scheduler.workspace.datePicker.lastMonthHelper")}
+                            {t(
+                              "scheduler.workspace.datePicker.lastMonthHelper",
+                            )}
                           </div>
                         </button>
                       </>
@@ -684,10 +764,18 @@ modifiers={{
                   <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {t("scheduler.workspace.datePicker.selectWeek")}
+                        {selectionMode === "month"
+                          ? t("scheduler.workspace.datePicker.selectMonth")
+                          : t("scheduler.workspace.datePicker.selectWeek")}
                       </div>
                       <div className="mt-1 text-sm font-medium text-slate-900">
-                        {t("scheduler.workspace.datePicker.clickDateToSelectWeek")}
+                        {selectionMode === "month"
+                          ? t(
+                              "scheduler.workspace.datePicker.clickDateToSelectMonth",
+                            )
+                          : t(
+                              "scheduler.workspace.datePicker.clickDateToSelectWeek",
+                            )}
                       </div>
                     </div>
 
@@ -696,49 +784,58 @@ modifiers={{
                     </div>
                   </div>
 
-<DayPicker
-  mode="single"
-  month={visibleMonth}
-  onMonthChange={setVisibleMonth}
-  selected={selectedAnchorDate}
-  onSelect={handleSelect}
-onDayMouseEnter={(date) => setHoverDate(date)}
-onDayMouseLeave={() => setHoverDate(null)}
+                  <DayPicker
+                    mode="single"
+                    month={visibleMonth}
+                    onMonthChange={setVisibleMonth}
+                    selected={selectedAnchorDate}
+                    onSelect={handleSelect}
+                    onDayMouseEnter={(date) => setHoverDate(date)}
+                    onDayMouseLeave={() => setHoverDate(null)}
                     numberOfMonths={1}
                     weekStartsOn={1}
                     showOutsideDays
                     showWeekNumber={false}
-modifiersClassNames={{
-  weekStart: "rdp-range_start",
-  weekEnd: "rdp-range_end",
-  weekMiddle: "rdp-range_middle",
+                    modifiersClassNames={{
+                      weekStart: "rdp-range_start",
+                      weekEnd: "rdp-range_end",
+                      weekMiddle: "rdp-range_middle",
 
-  // 👇 hover styles
-  hoverStart: "rdp-hover_start",
-  hoverEnd: "rdp-hover_end",
-  hoverMiddle: "rdp-hover_middle",
-}}
-modifiers={{
-  weekStart: selectedRange?.from,
-  weekEnd: selectedRange?.to,
-  weekMiddle:
-    selectedRange?.from && selectedRange?.to
-      ? {
-          from: addDays(selectedRange.from, 1),
-          to: addDays(selectedRange.to, -1),
-        }
-      : undefined,
+                      // 👇 hover styles
+                      hoverStart: "rdp-hover_start",
+                      hoverEnd: "rdp-hover_end",
+                      hoverMiddle: "rdp-hover_middle",
+                    }}
+                    modifiers={{
+                      weekStart: selectedRange?.from,
+                      weekEnd: selectedRange?.to,
+                      weekMiddle:
+                        selectedRange?.from && selectedRange?.to
+                          ? {
+                              from: addDays(selectedRange.from, 1),
+                              to: addDays(selectedRange.to, -1),
+                            }
+                          : undefined,
 
-  hoverStart: hoverDate ? getStartOfWeek(hoverDate) : undefined,
-  hoverEnd: hoverDate ? getEndOfWeek(hoverDate) : undefined,
-  hoverMiddle:
-    hoverDate
-      ? {
-          from: addDays(getStartOfWeek(hoverDate), 1),
-          to: addDays(getEndOfWeek(hoverDate), -1),
-        }
-      : undefined,
-}}
+                      hoverStart: hoverDate
+                        ? getPreviewStartDate(hoverDate, selectionMode)
+                        : undefined,
+                      hoverEnd: hoverDate
+                        ? getPreviewEndDate(hoverDate, selectionMode)
+                        : undefined,
+                      hoverMiddle: hoverDate
+                        ? {
+                            from: addDays(
+                              getPreviewStartDate(hoverDate, selectionMode),
+                              1,
+                            ),
+                            to: addDays(
+                              getPreviewEndDate(hoverDate, selectionMode),
+                              -1,
+                            ),
+                          }
+                        : undefined,
+                    }}
                     classNames={{
                       months: "flex flex-col",
                       month: "space-y-3",
@@ -766,61 +863,61 @@ modifiers={{
               </div>
             )}
           </div>,
-          document.body
+          document.body,
         )
       : null;
 
-return (
-  <div ref={rootRef} className="relative">
-    <button
-      ref={triggerRef}
-      type="button"
-onClick={() => {
-  if (open) {
-    setOpen(false);
-    return;
-  }
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => {
+          if (open) {
+            setOpen(false);
+            return;
+          }
 
-  openPicker();
-}}
-      className={[
-        "w-full text-left transition-colors",
-        "rounded-full border border-slate-200 bg-white",
-        "px-3 py-2",
-        "hover:border-slate-300 hover:bg-slate-50",
-        "focus:outline-none focus:ring-2 focus:ring-blue-100",
-        open ? "border-blue-300 bg-blue-50/50" : "",
-      ].join(" ")}
-      aria-expanded={open}
-      aria-label={t("scheduler.workspace.datePicker.openWeeklyDatePicker")}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-medium text-slate-900">
-            {triggerLabel}
+          openPicker();
+        }}
+        className={[
+          "w-full text-left transition-colors",
+          "rounded-full border border-slate-200 bg-white",
+          "px-3 py-2",
+          "hover:border-slate-300 hover:bg-slate-50",
+          "focus:outline-none focus:ring-2 focus:ring-blue-100",
+          open ? "border-blue-300 bg-blue-50/50" : "",
+        ].join(" ")}
+        aria-expanded={open}
+        aria-label={t("scheduler.workspace.datePicker.openWeeklyDatePicker")}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium text-slate-900">
+              {triggerLabel}
+            </div>
+
+            <div className="mt-0.5 text-[11px] text-slate-600 lg:hidden">
+              {t("scheduler.workspace.datePicker.weeklySelectionHelper")}
+            </div>
           </div>
 
-          <div className="mt-0.5 text-[11px] text-slate-600 lg:hidden">
-            {t("scheduler.workspace.datePicker.weeklySelectionHelper")}
+          <div
+            className={[
+              "flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
+              "border text-[10px] transition-colors",
+              open
+                ? "border-blue-300 bg-blue-100 text-blue-700"
+                : "border-slate-200 bg-slate-50 text-slate-500",
+            ].join(" ")}
+            aria-hidden="true"
+          >
+            {open ? "▴" : "▾"}
           </div>
         </div>
+      </button>
 
-        <div
-          className={[
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-            "border text-[10px] transition-colors",
-            open
-              ? "border-blue-300 bg-blue-100 text-blue-700"
-              : "border-slate-200 bg-slate-50 text-slate-500",
-          ].join(" ")}
-          aria-hidden="true"
-        >
-          {open ? "▴" : "▾"}
-        </div>
-      </div>
-    </button>
-
-    {popupContent}
-  </div>
-);
+      {popupContent}
+    </div>
+  );
 }

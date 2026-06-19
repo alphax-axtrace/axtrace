@@ -50,6 +50,16 @@ export type RuntimeAssignmentRow = {
 
   remarks?: string;
 
+  pay_rate?: number | string;
+  pay_rate_source?: string;
+
+  confirmation_status?: string;
+
+  is_deleted?: boolean | string;
+  deleted_at?: string;
+
+  shift_date?: string;
+
   required_skill?: string | null;
 
   slot_id?: string;
@@ -93,6 +103,17 @@ export type FetchRuntimeAssignmentsByWorkerDateResult = {
   refreshedAt?: string;
 };
 
+export type FetchRuntimeAssignmentsByDateRangeInput = {
+  startDate: string;
+  endDate: string;
+};
+
+export type FetchRuntimeAssignmentsByDateRangeResult = {
+  items: RuntimeAssignmentRow[];
+  count: number;
+  refreshedAt?: string;
+};
+
 type RuntimeAssignmentApiResponse = {
   ok?: boolean;
 
@@ -123,14 +144,6 @@ export async function fetchRuntimeAssignmentsByWorkerDate(
 ): Promise<FetchRuntimeAssignmentsByWorkerDateResult> {
   const workerId = String(input.workerId || "").trim();
   const date = String(input.date || "").trim();
-
-  console.log("[fetchRuntimeAssignmentsByWorkerDate] request", {
-    workerId,
-    date,
-  });
-
-  console.trace("[fetchRuntimeAssignmentsByWorkerDate] caller");
-
   if (!workerId) {
     throw new Error("workerId is required for list_by_worker_date");
   }
@@ -174,6 +187,49 @@ export async function fetchRuntimeAssignmentsByWorkerDate(
 
     count: json.data.count ?? 0,
 
+    refreshedAt: json.data.refreshed_at,
+  };
+}
+
+export async function fetchRuntimeAssignmentsByDateRange(
+  input: FetchRuntimeAssignmentsByDateRangeInput,
+): Promise<FetchRuntimeAssignmentsByDateRangeResult> {
+  const startDate = String(input.startDate || "").trim();
+  const endDate = String(input.endDate || "").trim();
+
+  if (!startDate) {
+    throw new Error("startDate is required for read_range");
+  }
+
+  if (!endDate) {
+    throw new Error("endDate is required for read_range");
+  }
+
+  const response = await fetch("/api/ax-cru/run", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "runtime_assignment",
+      action: "read_range",
+      payload: {
+        start_date: startDate,
+        end_date: endDate,
+      },
+    }),
+  });
+
+  const json = (await response.json()) as RuntimeAssignmentApiResponse;
+
+  if (!response.ok || !json.ok || !json.data?.ok) {
+    throw new Error(getRuntimeAssignmentErrorMessage(json));
+  }
+
+  return {
+    items: json.data.items ?? [],
+    count: json.data.count ?? 0,
     refreshedAt: json.data.refreshed_at,
   };
 }

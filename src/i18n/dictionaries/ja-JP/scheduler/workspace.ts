@@ -16,8 +16,7 @@ const workspace = {
   locked: "ロック済み",
 
   filters: "フィルター",
-  filterDescription:
-    "ボードと未割当シフトを絞り込み",
+  filterDescription: "ボードと未割当シフトを絞り込み",
 
   workerType: "従業員区分",
   zone: "ゾーン",
@@ -26,81 +25,60 @@ const workspace = {
   all: "すべて",
 
   rules: "ルール",
-  rulesDescription:
-    "スケジューリング制約",
+  rulesDescription: "スケジューリング制約",
 
-  enforceTrainedOutlet:
-    "訓練済み店舗のみ",
+  enforceTrainedOutlet: "訓練済み店舗のみ",
 
-  enforceTrainedOutletHelper:
-    "訓練済み従業員のみ割当",
+  enforceTrainedOutletHelper: "訓練済み従業員のみ割当",
 
-  enforceBannedOutlet:
-    "禁止店舗ルール",
+  enforceBannedOutlet: "禁止店舗ルール",
 
-  enforceBannedOutletHelper:
-    "禁止店舗への割当を回避",
+  enforceBannedOutletHelper: "禁止店舗への割当を回避",
 
-  enforceHalalRule:
-    "ハラールルール",
+  enforceHalalRule: "ハラールルール",
 
-  enforceHalalRuleHelper:
-    "ハラール制約を適用",
+  enforceHalalRuleHelper: "ハラール制約を適用",
 
-  enforceStudentCap:
-    "学生上限",
+  enforceStudentCap: "学生上限",
 
-  enforceStudentCapHelper:
-    "学生割当数を制限",
+  enforceStudentCapHelper: "学生割当数を制限",
 
   weights: "重み付け",
 
-  weightsDescription:
-    "優先度スコアを調整",
+  weightsDescription: "優先度スコアを調整",
 
-  fairnessHelper:
-    "負荷を均等化",
+  fairnessHelper: "負荷を均等化",
 
   distance: "距離",
 
-  distanceHelper:
-    "従業員との距離を考慮",
+  distanceHelper: "従業員との距離を考慮",
 
   discipline: "勤怠",
 
-  disciplineHelper:
-    "勤怠評価を優先",
+  disciplineHelper: "勤怠評価を優先",
 
   actions: "アクション",
 
-  actionsDescription:
-    "スケジューリング操作を実行",
+  actionsDescription: "スケジューリング操作を実行",
 
   loadDemo: "デモデータを読み込む",
 
-  generateSlots:
-    "シフト生成",
+  generateSlots: "シフト生成",
 
-  aiModelEstimate:
-    "AI予測",
+  aiModelEstimate: "AI予測",
 
-  unassigned:
-    "未割当",
+  unassigned: "未割当",
 
   messages: {
-    highRisk:
-      "未割当シフトのリスクが高い",
+    highRisk: "未割当シフトのリスクが高い",
 
-    remaining:
-      "未割当シフトが残っています",
+    remaining: "未割当シフトが残っています",
 
-    ready:
-      "公開可能な状態です",
+    ready: "公開可能な状態です",
   },
 
   notify: {
-    description:
-      "従業員へ通知を送信しようとしています。",
+    description: "従業員へ通知を送信しようとしています。",
 
     ready: "準備完了（従業員）",
 
@@ -110,300 +88,208 @@ const workspace = {
 
     failed: "失敗",
 
-    warning:
-      "通知は確認後に送信されます。",
+    warning: "通知は確認後に送信されます。",
 
     none: "送信対象なし",
 
-    noPhone:
-      "電話番号なし",
+    noPhone: "電話番号なし",
 
     reason: "理由",
 
-    missingTenantOrDate:
-      "テナントまたは日付がありません",
+    missingTenantOrDate: "テナントまたは日付がありません",
 
-    previewFailed:
-      "プレビューに失敗しました",
+    previewFailed: "プレビューに失敗しました",
   },
 
   datePicker: {
     selectWeek: "週を選択",
+    selectMonth: "月を選択",
+    selectedRange: "選択範囲",
 
-    selectedRange:
-      "選択範囲",
+    quickSelect: "クイック選択",
 
-    quickSelect:
-      "クイック選択",
+    clickDateToSelectWeek: "任意の日付をクリックして週（月～日）を選択",
+    clickDateToSelectMonth: "任意の日付をクリックして月全体を選択",
 
-    clickDateToSelectWeek:
-      "任意の日付をクリックして週（月～日）を選択",
+    openWeeklyDatePicker: "週選択を開く",
 
-    openWeeklyDatePicker:
-      "週選択を開く",
-
-    weeklySelectionHelper:
-      "週単位で選択",
+    weeklySelectionHelper: "週単位で選択",
 
     thisWeek: "今週",
 
-    thisWeekHelper:
-      "現在の週（月～日）",
+    thisWeekHelper: "現在の週（月～日）",
 
     nextWeek: "来週",
 
-    nextWeekHelper:
-      "次の週（月～日）",
+    nextWeekHelper: "次の週（月～日）",
 
-    previousWeek:
-      "先週",
+    previousWeek: "先週",
 
-    previousWeekHelper:
-      "前週",
+    previousWeekHelper: "前週",
 
-    thisMonth:
-      "今月",
+    thisMonth: "今月",
 
-    thisMonthHelper:
-      "現在の月",
+    thisMonthHelper: "現在の月",
 
-    lastMonth:
-      "先月",
+    lastMonth: "先月",
 
-    lastMonthHelper:
-      "前月",
+    lastMonthHelper: "前月",
 
-    selectedWeek:
-      "選択した週",
+    selectedWeek: "選択した週",
   },
 
   admin: {
-    title:
-      "スケジューラー管理",
+    title: "スケジューラー管理",
 
-    description:
-      "マスターデータを参照しスケジュールを生成",
+    description: "マスターデータを参照しスケジュールを生成",
 
-    workspaceTitle:
-      "スケジューラーワークスペース",
+    workspaceTitle: "スケジューラーワークスペース",
 
-    workspaceDescription:
-      "スケジュールを計画・確認・調整",
+    workspaceDescription: "スケジュールを計画・確認・調整",
 
-    backToAdmin:
-      "管理画面へ戻る",
+    backToAdmin: "管理画面へ戻る",
 
-    loading:
-      "読み込み中...",
+    loading: "読み込み中...",
 
-    generating:
-      "生成中...",
+    generating: "生成中...",
 
-    generateSchedule:
-      "スケジュール生成",
+    generateSchedule: "スケジュール生成",
 
-    scheduleStatus:
-      "スケジュール状況",
+    scheduleStatus: "スケジュール状況",
 
-    masterData:
-      "マスターデータ",
+    masterData: "マスターデータ",
 
-    schedulesTable:
-      "スケジュール一覧",
+    schedulesTable: "スケジュール一覧",
 
-    viewMasterData:
-      "マスターデータ表示",
+    viewMasterData: "マスターデータ表示",
 
-    viewSchedulesTable:
-      "スケジュール表示",
+    viewSchedulesTable: "スケジュール表示",
 
-    searchMasterData:
-      "マスターデータ検索",
+    searchMasterData: "マスターデータ検索",
 
-    searchWorkersOutlet:
-      "従業員 / 店舗検索",
+    searchWorkersOutlet: "従業員 / 店舗検索",
 
-    pending:
-      "保留中",
+    pending: "保留中",
 
-    confirmed:
-      "承認済み",
+    confirmed: "承認済み",
 
-    declined:
-      "却下",
+    declined: "却下",
 
-    allResponse:
-      "すべての回答",
+    allResponse: "すべての回答",
 
-    addWorker:
-      "従業員追加",
+    addWorker: "従業員追加",
 
-    editSelected:
-      "選択項目を編集",
+    editSelected: "選択項目を編集",
 
-    delete:
-      "削除",
+    delete: "削除",
 
-    save:
-      "保存",
+    save: "保存",
 
-    cancel:
-      "キャンセル",
+    cancel: "キャンセル",
 
-    active:
-      "有効",
+    active: "有効",
 
-    inactive:
-      "無効",
+    inactive: "無効",
 
-    fullTime:
-      "フルタイム",
+    fullTime: "フルタイム",
 
-    partTime:
-      "パートタイム",
+    partTime: "パートタイム",
 
     na: "-",
 
-    workerLabel:
-      "従業員ラベル",
+    workerLabel: "従業員ラベル",
 
-    workerLabelAutoGenerated:
-      "自動生成",
+    workerLabelAutoGenerated: "自動生成",
 
-    workerNo:
-      "従業員ID",
+    workerNo: "従業員ID",
 
-    workerName:
-      "従業員名",
+    workerName: "従業員名",
 
-    employer:
-      "雇用主",
+    employer: "雇用主",
 
-    permitType:
-      "許可証種別",
+    permitType: "許可証種別",
 
-    paymentType:
-      "支払種別",
+    paymentType: "支払種別",
 
-    preferredLocation:
-      "希望勤務地",
+    preferredLocation: "希望勤務地",
 
-    phone:
-      "電話番号",
+    phone: "電話番号",
 
-    remark:
-      "備考",
+    remark: "備考",
 
-    selectEmployer:
-      "雇用主を選択",
+    selectEmployer: "雇用主を選択",
 
-    selectPermitType:
-      "許可証種別を選択",
+    selectPermitType: "許可証種別を選択",
 
-    selectPaymentType:
-      "支払種別を選択",
+    selectPaymentType: "支払種別を選択",
 
-    selectPreferredLocation:
-      "希望勤務地を選択",
+    selectPreferredLocation: "希望勤務地を選択",
 
-    workerNameRequired:
-      "従業員名は必須です",
+    workerNameRequired: "従業員名は必須です",
 
-    workerTypeRequired:
-      "従業員区分は必須です",
+    workerTypeRequired: "従業員区分は必須です",
 
-    workerNoExists:
-      "従業員IDは既に存在します: {code}",
+    workerNoExists: "従業員IDは既に存在します: {code}",
 
-    deleteWorkerConfirm:
-      "{name} を削除しますか？",
+    deleteWorkerConfirm: "{name} を削除しますか？",
 
-    failedToDeleteWorker:
-      "従業員の削除に失敗しました",
+    failedToDeleteWorker: "従業員の削除に失敗しました",
 
-    failedToSaveWorker:
-      "従業員の保存に失敗しました",
+    failedToSaveWorker: "従業員の保存に失敗しました",
 
-    failedToLoadMasterData:
-      "マスターデータの読み込みに失敗しました",
+    failedToLoadMasterData: "マスターデータの読み込みに失敗しました",
 
-    failedToLoadResults:
-      "スケジュール結果の読み込みに失敗しました",
+    failedToLoadResults: "スケジュール結果の読み込みに失敗しました",
 
-    failedToGenerateSchedule:
-      "スケジュール生成に失敗しました",
+    failedToGenerateSchedule: "スケジュール生成に失敗しました",
 
-    noMasterDataMatch:
-      "一致するマスターデータがありません",
+    noMasterDataMatch: "一致するマスターデータがありません",
 
-    noAssignmentsMatch:
-      "一致する割当がありません",
+    noAssignmentsMatch: "一致する割当がありません",
 
-    defaultRangeHelper:
-      "デフォルトは今週（月～日）です",
+    defaultRangeHelper: "デフォルトは今週（月～日）です",
 
-    outlets:
-      "店舗",
+    outlets: "店舗",
 
-    requirements:
-      "要件",
+    requirements: "要件",
 
-    availability:
-      "可用性",
+    availability: "可用性",
 
-    schedules:
-      "スケジュール",
+    schedules: "スケジュール",
 
-    restaurant:
-      "店舗",
+    restaurant: "店舗",
 
-    response:
-      "回答",
+    response: "回答",
 
-    resend:
-      "再送",
+    resend: "再送",
 
-    change:
-      "変更",
+    change: "変更",
 
-    yes:
-      "はい",
+    yes: "はい",
 
-    no:
-      "いいえ",
+    no: "いいえ",
 
-    date:
-      "日付",
+    date: "日付",
 
-    name:
-      "名前",
+    name: "名前",
 
-    id:
-      "ID",
+    id: "ID",
 
-    priority:
-      "優先度",
+    priority: "優先度",
 
-    headcount:
-      "人数",
+    headcount: "人数",
 
-    skill:
-      "スキル",
+    skill: "スキル",
 
-    available:
-      "利用可能",
+    available: "利用可能",
 
-    preferredShift:
-      "希望シフト",
+    preferredShift: "希望シフト",
 
-    availabilityRecords:
-      "件",
+    availabilityRecords: "件",
 
-    zone:
-      "ゾーン",
+    zone: "ゾーン",
 
-    type:
-      "区分",
+    type: "区分",
   },
 };
 

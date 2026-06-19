@@ -5,22 +5,18 @@ const workspace = {
   remaining: "未分配",
 
   dateRange: "日期范围",
-  dateRangeDescription:
-    "选择排班周范围",
+  dateRangeDescription: "选择排班周范围",
 
   range: "范围",
-  rangeHelper:
-    "按周选择（周一至周日）",
+  rangeHelper: "按周选择（周一至周日）",
 
-  displayOnlyMode:
-    "仅查看模式",
+  displayOnlyMode: "仅查看模式",
 
   tenant: "租户",
   locked: "已锁定",
 
   filters: "筛选",
-  filterDescription:
-    "筛选排班看板和待分配班次",
+  filterDescription: "筛选排班看板和待分配班次",
 
   workerType: "员工类型",
   zone: "区域",
@@ -29,394 +25,270 @@ const workspace = {
   all: "全部",
 
   rules: "规则",
-  rulesDescription:
-    "排班约束条件",
+  rulesDescription: "排班约束条件",
 
-  enforceTrainedOutlet:
-    "仅限已培训门店",
+  enforceTrainedOutlet: "仅限已培训门店",
 
-  enforceTrainedOutletHelper:
-    "仅分配给已培训员工",
+  enforceTrainedOutletHelper: "仅分配给已培训员工",
 
-  enforceBannedOutlet:
-    "禁用门店规则",
+  enforceBannedOutlet: "禁用门店规则",
 
-  enforceBannedOutletHelper:
-    "避免分配至禁用门店",
+  enforceBannedOutletHelper: "避免分配至禁用门店",
 
-  enforceHalalRule:
-    "清真规则",
+  enforceHalalRule: "清真规则",
 
-  enforceHalalRuleHelper:
-    "遵循清真要求",
+  enforceHalalRuleHelper: "遵循清真要求",
 
-  enforceStudentCap:
-    "学生人数上限",
+  enforceStudentCap: "学生人数上限",
 
-  enforceStudentCapHelper:
-    "限制学生排班数量",
+  enforceStudentCapHelper: "限制学生排班数量",
 
   weights: "权重",
 
-  weightsDescription:
-    "调整评分优先级",
+  weightsDescription: "调整评分优先级",
 
-  fairnessHelper:
-    "平衡工作负载",
+  fairnessHelper: "平衡工作负载",
 
   distance: "距离",
 
-  distanceHelper:
-    "考虑员工距离",
+  distanceHelper: "考虑员工距离",
 
   discipline: "纪律",
 
-  disciplineHelper:
-    "优先考虑纪律评分",
+  disciplineHelper: "优先考虑纪律评分",
 
   actions: "操作",
 
-  actionsDescription:
-    "执行排班操作",
+  actionsDescription: "执行排班操作",
 
-  loadDemo:
-    "加载演示数据",
+  loadDemo: "加载演示数据",
 
-  generateSlots:
-    "生成班次",
+  generateSlots: "生成班次",
 
-  aiModelEstimate:
-    "AI 预测",
+  aiModelEstimate: "AI 预测",
 
-  unassigned:
-    "未分配",
+  unassigned: "未分配",
 
   messages: {
-    highRisk:
-      "存在高风险未分配班次",
+    highRisk: "存在高风险未分配班次",
 
-    remaining:
-      "仍有班次未分配",
+    remaining: "仍有班次未分配",
 
-    ready:
-      "排班已准备发布",
+    ready: "排班已准备发布",
   },
 
   notify: {
-    description:
-      "您即将向员工发送通知。",
+    description: "您即将向员工发送通知。",
 
-    ready:
-      "准备就绪（员工）",
+    ready: "准备就绪（员工）",
 
-    skipped:
-      "已跳过（员工）",
+    skipped: "已跳过（员工）",
 
-    sent:
-      "已发送",
+    sent: "已发送",
 
-    failed:
-      "失败",
+    failed: "失败",
 
-    warning:
-      "通知将在确认后发送。",
+    warning: "通知将在确认后发送。",
 
-    none:
-      "无接收人",
+    none: "无接收人",
 
-    noPhone:
-      "无电话号码",
+    noPhone: "无电话号码",
 
-    reason:
-      "原因",
+    reason: "原因",
 
-    missingTenantOrDate:
-      "缺少租户或日期",
+    missingTenantOrDate: "缺少租户或日期",
 
-    previewFailed:
-      "预览失败",
+    previewFailed: "预览失败",
   },
 
   datePicker: {
-    selectWeek:
-      "选择周",
+    selectWeek: "选择周",
+    selectMonth: "选择月份",
+    selectedRange: "已选范围",
 
-    selectedRange:
-      "已选范围",
+    quickSelect: "快速选择",
 
-    quickSelect:
-      "快速选择",
+    clickDateToSelectWeek: "点击任意日期选择整周（周一至周日）",
+    clickDateToSelectMonth: "点击任意日期以选择整个月",
+    openWeeklyDatePicker: "打开周选择器",
 
-    clickDateToSelectWeek:
-      "点击任意日期选择整周（周一至周日）",
+    weeklySelectionHelper: "按周选择",
 
-    openWeeklyDatePicker:
-      "打开周选择器",
+    thisWeek: "本周",
 
-    weeklySelectionHelper:
-      "按周选择",
+    thisWeekHelper: "当前周（周一至周日）",
 
-    thisWeek:
-      "本周",
+    nextWeek: "下周",
 
-    thisWeekHelper:
-      "当前周（周一至周日）",
+    nextWeekHelper: "下一周（周一至周日）",
 
-    nextWeek:
-      "下周",
+    previousWeek: "上周",
 
-    nextWeekHelper:
-      "下一周（周一至周日）",
+    previousWeekHelper: "上一完整周",
 
-    previousWeek:
-      "上周",
+    thisMonth: "本月",
 
-    previousWeekHelper:
-      "上一完整周",
+    thisMonthHelper: "当前月份",
 
-    thisMonth:
-      "本月",
+    lastMonth: "上月",
 
-    thisMonthHelper:
-      "当前月份",
+    lastMonthHelper: "上一个月份",
 
-    lastMonth:
-      "上月",
-
-    lastMonthHelper:
-      "上一个月份",
-
-    selectedWeek:
-      "已选周",
+    selectedWeek: "已选周",
   },
 
   admin: {
-    title:
-      "排班管理",
+    title: "排班管理",
 
-    description:
-      "查看主数据并生成排班",
+    description: "查看主数据并生成排班",
 
-    workspaceTitle:
-      "排班工作区",
+    workspaceTitle: "排班工作区",
 
-    workspaceDescription:
-      "规划、查看和调整排班",
+    workspaceDescription: "规划、查看和调整排班",
 
-    backToAdmin:
-      "返回管理页",
+    backToAdmin: "返回管理页",
 
-    loading:
-      "加载中...",
+    loading: "加载中...",
 
-    generating:
-      "生成中...",
+    generating: "生成中...",
 
-    generateSchedule:
-      "生成排班",
+    generateSchedule: "生成排班",
 
-    scheduleStatus:
-      "排班状态",
+    scheduleStatus: "排班状态",
 
-    masterData:
-      "主数据",
+    masterData: "主数据",
 
-    schedulesTable:
-      "排班表",
+    schedulesTable: "排班表",
 
-    viewMasterData:
-      "查看主数据",
+    viewMasterData: "查看主数据",
 
-    viewSchedulesTable:
-      "查看排班",
+    viewSchedulesTable: "查看排班",
 
-    searchMasterData:
-      "搜索主数据",
+    searchMasterData: "搜索主数据",
 
-    searchWorkersOutlet:
-      "搜索员工 / 门店",
+    searchWorkersOutlet: "搜索员工 / 门店",
 
-    pending:
-      "待处理",
+    pending: "待处理",
 
-    confirmed:
-      "已确认",
+    confirmed: "已确认",
 
-    declined:
-      "已拒绝",
+    declined: "已拒绝",
 
-    allResponse:
-      "全部回复",
+    allResponse: "全部回复",
 
-    addWorker:
-      "新增员工",
+    addWorker: "新增员工",
 
-    editSelected:
-      "编辑选中项",
+    editSelected: "编辑选中项",
 
-    delete:
-      "删除",
+    delete: "删除",
 
-    save:
-      "保存",
+    save: "保存",
 
-    cancel:
-      "取消",
+    cancel: "取消",
 
-    active:
-      "启用",
+    active: "启用",
 
-    inactive:
-      "停用",
+    inactive: "停用",
 
-    fullTime:
-      "全职",
+    fullTime: "全职",
 
-    partTime:
-      "兼职",
+    partTime: "兼职",
 
     na: "-",
 
-    workerLabel:
-      "员工标签",
+    workerLabel: "员工标签",
 
-    workerLabelAutoGenerated:
-      "自动生成",
+    workerLabelAutoGenerated: "自动生成",
 
-    workerNo:
-      "员工编号",
+    workerNo: "员工编号",
 
-    workerName:
-      "员工姓名",
+    workerName: "员工姓名",
 
-    employer:
-      "雇主",
+    employer: "雇主",
 
-    permitType:
-      "准证类型",
+    permitType: "准证类型",
 
-    paymentType:
-      "支付类型",
+    paymentType: "支付类型",
 
-    preferredLocation:
-      "首选地点",
+    preferredLocation: "首选地点",
 
-    phone:
-      "电话",
+    phone: "电话",
 
-    remark:
-      "备注",
+    remark: "备注",
 
-    selectEmployer:
-      "选择雇主",
+    selectEmployer: "选择雇主",
 
-    selectPermitType:
-      "选择准证类型",
+    selectPermitType: "选择准证类型",
 
-    selectPaymentType:
-      "选择支付类型",
+    selectPaymentType: "选择支付类型",
 
-    selectPreferredLocation:
-      "选择首选地点",
+    selectPreferredLocation: "选择首选地点",
 
-    workerNameRequired:
-      "员工姓名为必填项",
+    workerNameRequired: "员工姓名为必填项",
 
-    workerTypeRequired:
-      "员工类型为必填项",
+    workerTypeRequired: "员工类型为必填项",
 
-    workerNoExists:
-      "员工编号已存在：{code}",
+    workerNoExists: "员工编号已存在：{code}",
 
-    deleteWorkerConfirm:
-      "确认删除 {name}？",
+    deleteWorkerConfirm: "确认删除 {name}？",
 
-    failedToDeleteWorker:
-      "删除员工失败",
+    failedToDeleteWorker: "删除员工失败",
 
-    failedToSaveWorker:
-      "保存员工失败",
+    failedToSaveWorker: "保存员工失败",
 
-    failedToLoadMasterData:
-      "加载主数据失败",
+    failedToLoadMasterData: "加载主数据失败",
 
-    failedToLoadResults:
-      "加载排班结果失败",
+    failedToLoadResults: "加载排班结果失败",
 
-    failedToGenerateSchedule:
-      "生成排班失败",
+    failedToGenerateSchedule: "生成排班失败",
 
-    noMasterDataMatch:
-      "未找到匹配的主数据",
+    noMasterDataMatch: "未找到匹配的主数据",
 
-    noAssignmentsMatch:
-      "未找到匹配的排班记录",
+    noAssignmentsMatch: "未找到匹配的排班记录",
 
-    defaultRangeHelper:
-      "默认显示当前周（周一至周日）",
+    defaultRangeHelper: "默认显示当前周（周一至周日）",
 
-    outlets:
-      "门店",
+    outlets: "门店",
 
-    requirements:
-      "需求",
+    requirements: "需求",
 
-    availability:
-      "可用性",
+    availability: "可用性",
 
-    schedules:
-      "排班",
+    schedules: "排班",
 
-    restaurant:
-      "餐厅",
+    restaurant: "餐厅",
 
-    response:
-      "回复",
+    response: "回复",
 
-    resend:
-      "重新发送",
+    resend: "重新发送",
 
-    change:
-      "变更",
+    change: "变更",
 
-    yes:
-      "是",
+    yes: "是",
 
-    no:
-      "否",
+    no: "否",
 
-    date:
-      "日期",
+    date: "日期",
 
-    name:
-      "名称",
+    name: "名称",
 
-    id:
-      "编号",
+    id: "编号",
 
-    priority:
-      "优先级",
+    priority: "优先级",
 
-    headcount:
-      "人数",
+    headcount: "人数",
 
-    skill:
-      "技能",
+    skill: "技能",
 
-    available:
-      "可用",
+    available: "可用",
 
-    preferredShift:
-      "首选班次",
+    preferredShift: "首选班次",
 
-    availabilityRecords:
-      "条记录",
+    availabilityRecords: "条记录",
 
-    zone:
-      "区域",
+    zone: "区域",
 
-    type:
-      "类型",
+    type: "类型",
   },
 };
 

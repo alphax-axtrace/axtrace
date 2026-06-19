@@ -5,22 +5,18 @@ const workspace = {
   remaining: "ยังไม่ได้จัดสรร",
 
   dateRange: "ช่วงวันที่",
-  dateRangeDescription:
-    "เลือกช่วงสัปดาห์สำหรับการจัดตาราง",
+  dateRangeDescription: "เลือกช่วงสัปดาห์สำหรับการจัดตาราง",
 
   range: "ช่วง",
-  rangeHelper:
-    "เลือกตามสัปดาห์ (จันทร์–อาทิตย์)",
+  rangeHelper: "เลือกตามสัปดาห์ (จันทร์–อาทิตย์)",
 
-  displayOnlyMode:
-    "โหมดแสดงผลเท่านั้น",
+  displayOnlyMode: "โหมดแสดงผลเท่านั้น",
 
   tenant: "เทนแนนต์",
   locked: "ล็อก",
 
   filters: "ตัวกรอง",
-  filterDescription:
-    "กรองบอร์ดและกะงานที่เปิดอยู่",
+  filterDescription: "กรองบอร์ดและกะงานที่เปิดอยู่",
 
   workerType: "ประเภทพนักงาน",
   zone: "โซน",
@@ -29,394 +25,271 @@ const workspace = {
   all: "ทั้งหมด",
 
   rules: "กฎ",
-  rulesDescription:
-    "ข้อกำหนดการจัดตาราง",
+  rulesDescription: "ข้อกำหนดการจัดตาราง",
 
-  enforceTrainedOutlet:
-    "เฉพาะสาขาที่ผ่านการฝึกอบรม",
+  enforceTrainedOutlet: "เฉพาะสาขาที่ผ่านการฝึกอบรม",
 
-  enforceTrainedOutletHelper:
-    "มอบหมายเฉพาะพนักงานที่ผ่านการฝึกอบรม",
+  enforceTrainedOutletHelper: "มอบหมายเฉพาะพนักงานที่ผ่านการฝึกอบรม",
 
-  enforceBannedOutlet:
-    "กฎสาขาที่ห้าม",
+  enforceBannedOutlet: "กฎสาขาที่ห้าม",
 
-  enforceBannedOutletHelper:
-    "หลีกเลี่ยงสาขาที่ถูกห้าม",
+  enforceBannedOutletHelper: "หลีกเลี่ยงสาขาที่ถูกห้าม",
 
-  enforceHalalRule:
-    "กฎฮาลาล",
+  enforceHalalRule: "กฎฮาลาล",
 
-  enforceHalalRuleHelper:
-    "ปฏิบัติตามข้อกำหนดฮาลาล",
+  enforceHalalRuleHelper: "ปฏิบัติตามข้อกำหนดฮาลาล",
 
-  enforceStudentCap:
-    "จำกัดจำนวนนักเรียน",
+  enforceStudentCap: "จำกัดจำนวนนักเรียน",
 
-  enforceStudentCapHelper:
-    "จำกัดการมอบหมายงานให้นักเรียน",
+  enforceStudentCapHelper: "จำกัดการมอบหมายงานให้นักเรียน",
 
   weights: "ค่าน้ำหนัก",
 
-  weightsDescription:
-    "ปรับลำดับความสำคัญของคะแนน",
+  weightsDescription: "ปรับลำดับความสำคัญของคะแนน",
 
-  fairnessHelper:
-    "กระจายภาระงานอย่างสมดุล",
+  fairnessHelper: "กระจายภาระงานอย่างสมดุล",
 
   distance: "ระยะทาง",
 
-  distanceHelper:
-    "พิจารณาระยะทางของพนักงาน",
+  distanceHelper: "พิจารณาระยะทางของพนักงาน",
 
   discipline: "วินัย",
 
-  disciplineHelper:
-    "ให้ความสำคัญกับคะแนนวินัย",
+  disciplineHelper: "ให้ความสำคัญกับคะแนนวินัย",
 
   actions: "การดำเนินการ",
 
-  actionsDescription:
-    "ดำเนินการจัดตารางงาน",
+  actionsDescription: "ดำเนินการจัดตารางงาน",
 
-  loadDemo:
-    "โหลดข้อมูลตัวอย่าง",
+  loadDemo: "โหลดข้อมูลตัวอย่าง",
 
-  generateSlots:
-    "สร้างกะงาน",
+  generateSlots: "สร้างกะงาน",
 
-  aiModelEstimate:
-    "การคาดการณ์ AI",
+  aiModelEstimate: "การคาดการณ์ AI",
 
-  unassigned:
-    "ยังไม่ได้จัดสรร",
+  unassigned: "ยังไม่ได้จัดสรร",
 
   messages: {
-    highRisk:
-      "มีกะงานที่ยังไม่ได้จัดสรรและมีความเสี่ยงสูง",
+    highRisk: "มีกะงานที่ยังไม่ได้จัดสรรและมีความเสี่ยงสูง",
 
-    remaining:
-      "ยังมีกะงานที่ไม่ได้จัดสรร",
+    remaining: "ยังมีกะงานที่ไม่ได้จัดสรร",
 
-    ready:
-      "ตารางพร้อมสำหรับการเผยแพร่",
+    ready: "ตารางพร้อมสำหรับการเผยแพร่",
   },
 
   notify: {
-    description:
-      "คุณกำลังจะส่งการแจ้งเตือนไปยังพนักงาน",
+    description: "คุณกำลังจะส่งการแจ้งเตือนไปยังพนักงาน",
 
-    ready:
-      "พร้อม (พนักงาน)",
+    ready: "พร้อม (พนักงาน)",
 
-    skipped:
-      "ข้าม (พนักงาน)",
+    skipped: "ข้าม (พนักงาน)",
 
-    sent:
-      "ส่งแล้ว",
+    sent: "ส่งแล้ว",
 
-    failed:
-      "ล้มเหลว",
+    failed: "ล้มเหลว",
 
-    warning:
-      "การแจ้งเตือนจะถูกส่งหลังจากยืนยันแล้วเท่านั้น",
+    warning: "การแจ้งเตือนจะถูกส่งหลังจากยืนยันแล้วเท่านั้น",
 
-    none:
-      "ไม่มีผู้รับ",
+    none: "ไม่มีผู้รับ",
 
-    noPhone:
-      "ไม่มีหมายเลขโทรศัพท์",
+    noPhone: "ไม่มีหมายเลขโทรศัพท์",
 
-    reason:
-      "เหตุผล",
+    reason: "เหตุผล",
 
-    missingTenantOrDate:
-      "ไม่มีข้อมูลเทนแนนต์หรือวันที่",
+    missingTenantOrDate: "ไม่มีข้อมูลเทนแนนต์หรือวันที่",
 
-    previewFailed:
-      "ไม่สามารถแสดงตัวอย่างได้",
+    previewFailed: "ไม่สามารถแสดงตัวอย่างได้",
   },
 
   datePicker: {
-    selectWeek:
-      "เลือกสัปดาห์",
+    selectWeek: "เลือกสัปดาห์",
+    selectMonth: "เลือกเดือน",
+    selectedRange: "ช่วงที่เลือก",
 
-    selectedRange:
-      "ช่วงที่เลือก",
-
-    quickSelect:
-      "เลือกด่วน",
+    quickSelect: "เลือกด่วน",
 
     clickDateToSelectWeek:
       "คลิกวันที่ใดก็ได้เพื่อเลือกสัปดาห์ (จันทร์–อาทิตย์)",
+    clickDateToSelectMonth: "คลิกวันที่ใดก็ได้เพื่อเลือกทั้งเดือน",
+    openWeeklyDatePicker: "เปิดตัวเลือกสัปดาห์",
 
-    openWeeklyDatePicker:
-      "เปิดตัวเลือกสัปดาห์",
+    weeklySelectionHelper: "เลือกตามสัปดาห์",
 
-    weeklySelectionHelper:
-      "เลือกตามสัปดาห์",
+    thisWeek: "สัปดาห์นี้",
 
-    thisWeek:
-      "สัปดาห์นี้",
+    thisWeekHelper: "จันทร์–อาทิตย์ปัจจุบัน",
 
-    thisWeekHelper:
-      "จันทร์–อาทิตย์ปัจจุบัน",
+    nextWeek: "สัปดาห์ถัดไป",
 
-    nextWeek:
-      "สัปดาห์ถัดไป",
+    nextWeekHelper: "จันทร์–อาทิตย์ถัดไป",
 
-    nextWeekHelper:
-      "จันทร์–อาทิตย์ถัดไป",
+    previousWeek: "สัปดาห์ก่อน",
 
-    previousWeek:
-      "สัปดาห์ก่อน",
+    previousWeekHelper: "สัปดาห์ก่อนหน้า",
 
-    previousWeekHelper:
-      "สัปดาห์ก่อนหน้า",
+    thisMonth: "เดือนนี้",
 
-    thisMonth:
-      "เดือนนี้",
+    thisMonthHelper: "เดือนปัจจุบัน",
 
-    thisMonthHelper:
-      "เดือนปัจจุบัน",
+    lastMonth: "เดือนก่อน",
 
-    lastMonth:
-      "เดือนก่อน",
+    lastMonthHelper: "เดือนที่ผ่านมา",
 
-    lastMonthHelper:
-      "เดือนที่ผ่านมา",
-
-    selectedWeek:
-      "สัปดาห์ที่เลือก",
+    selectedWeek: "สัปดาห์ที่เลือก",
   },
 
   admin: {
-    title:
-      "ผู้ดูแลระบบ Scheduler",
+    title: "ผู้ดูแลระบบ Scheduler",
 
-    description:
-      "ดูข้อมูลหลักและสร้างตารางงาน",
+    description: "ดูข้อมูลหลักและสร้างตารางงาน",
 
-    workspaceTitle:
-      "พื้นที่ทำงาน Scheduler",
+    workspaceTitle: "พื้นที่ทำงาน Scheduler",
 
-    workspaceDescription:
-      "วางแผน ดู และปรับตารางงาน",
+    workspaceDescription: "วางแผน ดู และปรับตารางงาน",
 
-    backToAdmin:
-      "กลับไปยังหน้าผู้ดูแล",
+    backToAdmin: "กลับไปยังหน้าผู้ดูแล",
 
-    loading:
-      "กำลังโหลด...",
+    loading: "กำลังโหลด...",
 
-    generating:
-      "กำลังสร้าง...",
+    generating: "กำลังสร้าง...",
 
-    generateSchedule:
-      "สร้างตารางงาน",
+    generateSchedule: "สร้างตารางงาน",
 
-    scheduleStatus:
-      "สถานะตารางงาน",
+    scheduleStatus: "สถานะตารางงาน",
 
-    masterData:
-      "ข้อมูลหลัก",
+    masterData: "ข้อมูลหลัก",
 
-    schedulesTable:
-      "ตารางกำหนดการ",
+    schedulesTable: "ตารางกำหนดการ",
 
-    viewMasterData:
-      "ดูข้อมูลหลัก",
+    viewMasterData: "ดูข้อมูลหลัก",
 
-    viewSchedulesTable:
-      "ดูกำหนดการ",
+    viewSchedulesTable: "ดูกำหนดการ",
 
-    searchMasterData:
-      "ค้นหาข้อมูลหลัก",
+    searchMasterData: "ค้นหาข้อมูลหลัก",
 
-    searchWorkersOutlet:
-      "ค้นหาพนักงาน / สาขา",
+    searchWorkersOutlet: "ค้นหาพนักงาน / สาขา",
 
-    pending:
-      "รอดำเนินการ",
+    pending: "รอดำเนินการ",
 
-    confirmed:
-      "ยืนยันแล้ว",
+    confirmed: "ยืนยันแล้ว",
 
-    declined:
-      "ปฏิเสธแล้ว",
+    declined: "ปฏิเสธแล้ว",
 
-    allResponse:
-      "การตอบกลับทั้งหมด",
+    allResponse: "การตอบกลับทั้งหมด",
 
-    addWorker:
-      "เพิ่มพนักงาน",
+    addWorker: "เพิ่มพนักงาน",
 
-    editSelected:
-      "แก้ไขรายการที่เลือก",
+    editSelected: "แก้ไขรายการที่เลือก",
 
-    delete:
-      "ลบ",
+    delete: "ลบ",
 
-    save:
-      "บันทึก",
+    save: "บันทึก",
 
-    cancel:
-      "ยกเลิก",
+    cancel: "ยกเลิก",
 
-    active:
-      "ใช้งาน",
+    active: "ใช้งาน",
 
-    inactive:
-      "ไม่ใช้งาน",
+    inactive: "ไม่ใช้งาน",
 
-    fullTime:
-      "เต็มเวลา",
+    fullTime: "เต็มเวลา",
 
-    partTime:
-      "พาร์ทไทม์",
+    partTime: "พาร์ทไทม์",
 
     na: "-",
 
-    workerLabel:
-      "ป้ายกำกับพนักงาน",
+    workerLabel: "ป้ายกำกับพนักงาน",
 
-    workerLabelAutoGenerated:
-      "สร้างอัตโนมัติ",
+    workerLabelAutoGenerated: "สร้างอัตโนมัติ",
 
-    workerNo:
-      "รหัสพนักงาน",
+    workerNo: "รหัสพนักงาน",
 
-    workerName:
-      "ชื่อพนักงาน",
+    workerName: "ชื่อพนักงาน",
 
-    employer:
-      "นายจ้าง",
+    employer: "นายจ้าง",
 
-    permitType:
-      "ประเภทใบอนุญาต",
+    permitType: "ประเภทใบอนุญาต",
 
-    paymentType:
-      "ประเภทการชำระเงิน",
+    paymentType: "ประเภทการชำระเงิน",
 
-    preferredLocation:
-      "สถานที่ที่ต้องการ",
+    preferredLocation: "สถานที่ที่ต้องการ",
 
-    phone:
-      "โทรศัพท์",
+    phone: "โทรศัพท์",
 
-    remark:
-      "หมายเหตุ",
+    remark: "หมายเหตุ",
 
-    selectEmployer:
-      "เลือกนายจ้าง",
+    selectEmployer: "เลือกนายจ้าง",
 
-    selectPermitType:
-      "เลือกประเภทใบอนุญาต",
+    selectPermitType: "เลือกประเภทใบอนุญาต",
 
-    selectPaymentType:
-      "เลือกประเภทการชำระเงิน",
+    selectPaymentType: "เลือกประเภทการชำระเงิน",
 
-    selectPreferredLocation:
-      "เลือกสถานที่ที่ต้องการ",
+    selectPreferredLocation: "เลือกสถานที่ที่ต้องการ",
 
-    workerNameRequired:
-      "จำเป็นต้องระบุชื่อพนักงาน",
+    workerNameRequired: "จำเป็นต้องระบุชื่อพนักงาน",
 
-    workerTypeRequired:
-      "จำเป็นต้องระบุประเภทพนักงาน",
+    workerTypeRequired: "จำเป็นต้องระบุประเภทพนักงาน",
 
-    workerNoExists:
-      "รหัสพนักงานมีอยู่แล้ว: {code}",
+    workerNoExists: "รหัสพนักงานมีอยู่แล้ว: {code}",
 
-    deleteWorkerConfirm:
-      "ลบ {name} หรือไม่?",
+    deleteWorkerConfirm: "ลบ {name} หรือไม่?",
 
-    failedToDeleteWorker:
-      "ไม่สามารถลบพนักงานได้",
+    failedToDeleteWorker: "ไม่สามารถลบพนักงานได้",
 
-    failedToSaveWorker:
-      "ไม่สามารถบันทึกพนักงานได้",
+    failedToSaveWorker: "ไม่สามารถบันทึกพนักงานได้",
 
-    failedToLoadMasterData:
-      "ไม่สามารถโหลดข้อมูลหลักได้",
+    failedToLoadMasterData: "ไม่สามารถโหลดข้อมูลหลักได้",
 
-    failedToLoadResults:
-      "ไม่สามารถโหลดผลลัพธ์ตารางงานได้",
+    failedToLoadResults: "ไม่สามารถโหลดผลลัพธ์ตารางงานได้",
 
-    failedToGenerateSchedule:
-      "ไม่สามารถสร้างตารางงานได้",
+    failedToGenerateSchedule: "ไม่สามารถสร้างตารางงานได้",
 
-    noMasterDataMatch:
-      "ไม่พบข้อมูลหลักที่ตรงกัน",
+    noMasterDataMatch: "ไม่พบข้อมูลหลักที่ตรงกัน",
 
-    noAssignmentsMatch:
-      "ไม่พบการมอบหมายงานที่ตรงกัน",
+    noAssignmentsMatch: "ไม่พบการมอบหมายงานที่ตรงกัน",
 
-    defaultRangeHelper:
-      "ค่าเริ่มต้นคือสัปดาห์ปัจจุบัน (จันทร์–อาทิตย์)",
+    defaultRangeHelper: "ค่าเริ่มต้นคือสัปดาห์ปัจจุบัน (จันทร์–อาทิตย์)",
 
-    outlets:
-      "สาขา",
+    outlets: "สาขา",
 
-    requirements:
-      "ข้อกำหนด",
+    requirements: "ข้อกำหนด",
 
-    availability:
-      "ความพร้อมใช้งาน",
+    availability: "ความพร้อมใช้งาน",
 
-    schedules:
-      "ตารางงาน",
+    schedules: "ตารางงาน",
 
-    restaurant:
-      "ร้านอาหาร",
+    restaurant: "ร้านอาหาร",
 
-    response:
-      "การตอบกลับ",
+    response: "การตอบกลับ",
 
-    resend:
-      "ส่งอีกครั้ง",
+    resend: "ส่งอีกครั้ง",
 
-    change:
-      "เปลี่ยนแปลง",
+    change: "เปลี่ยนแปลง",
 
-    yes:
-      "ใช่",
+    yes: "ใช่",
 
-    no:
-      "ไม่ใช่",
+    no: "ไม่ใช่",
 
-    date:
-      "วันที่",
+    date: "วันที่",
 
-    name:
-      "ชื่อ",
+    name: "ชื่อ",
 
-    id:
-      "รหัส",
+    id: "รหัส",
 
-    priority:
-      "ลำดับความสำคัญ",
+    priority: "ลำดับความสำคัญ",
 
-    headcount:
-      "จำนวนคน",
+    headcount: "จำนวนคน",
 
-    skill:
-      "ทักษะ",
+    skill: "ทักษะ",
 
-    available:
-      "พร้อมใช้งาน",
+    available: "พร้อมใช้งาน",
 
-    preferredShift:
-      "กะที่ต้องการ",
+    preferredShift: "กะที่ต้องการ",
 
-    availabilityRecords:
-      "รายการ",
+    availabilityRecords: "รายการ",
 
-    zone:
-      "โซน",
+    zone: "โซน",
 
-    type:
-      "ประเภท",
+    type: "ประเภท",
   },
 };
 

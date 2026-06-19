@@ -28,39 +28,30 @@ const workspace = {
   rulesDescription: "Scheduling constraints",
 
   enforceTrainedOutlet: "Trained Outlet Only",
-  enforceTrainedOutletHelper:
-    "Only assign trained workers",
+  enforceTrainedOutletHelper: "Only assign trained workers",
 
   enforceBannedOutlet: "Banned Outlet Rule",
-  enforceBannedOutletHelper:
-    "Avoid banned outlets",
+  enforceBannedOutletHelper: "Avoid banned outlets",
 
   enforceHalalRule: "Halal Rule",
-  enforceHalalRuleHelper:
-    "Follow halal constraints",
+  enforceHalalRuleHelper: "Follow halal constraints",
 
   enforceStudentCap: "Student Cap",
-  enforceStudentCapHelper:
-    "Limit student assignments",
+  enforceStudentCapHelper: "Limit student assignments",
 
   weights: "Weights",
-  weightsDescription:
-    "Adjust scoring priority",
+  weightsDescription: "Adjust scoring priority",
 
-  fairnessHelper:
-    "Balance workload",
+  fairnessHelper: "Balance workload",
 
   distance: "Distance",
-  distanceHelper:
-    "Consider worker distance",
+  distanceHelper: "Consider worker distance",
 
   discipline: "Discipline",
-  disciplineHelper:
-    "Prioritize discipline score",
+  disciplineHelper: "Prioritize discipline score",
 
   actions: "Actions",
-  actionsDescription:
-    "Execute scheduling actions",
+  actionsDescription: "Execute scheduling actions",
 
   loadDemo: "Load Demo Data",
   generateSlots: "Generate Slots",
@@ -69,119 +60,91 @@ const workspace = {
   unassigned: "Unassigned",
 
   messages: {
-    highRisk:
-      "High risk unassigned shifts",
-    remaining:
-      "Shifts still unassigned",
-    ready:
-      "Schedule ready to publish",
+    highRisk: "High risk unassigned shifts",
+    remaining: "Shifts still unassigned",
+    ready: "Schedule ready to publish",
   },
 
   notify: {
-    description:
-      "You are about to notify workers.",
+    description: "You are about to notify workers.",
     ready: "Ready (workers)",
     skipped: "Skipped (workers)",
     sent: "Sent",
     failed: "Failed",
-    warning:
-      "Notification will only send after confirmation.",
+    warning: "Notification will only send after confirmation.",
     none: "No recipients",
     noPhone: "No phone number",
     reason: "Reason",
-    missingTenantOrDate:
-      "Missing tenant or date",
+    missingTenantOrDate: "Missing tenant or date",
     previewFailed: "Preview failed",
   },
 
   datePicker: {
     selectWeek: "Select Week",
+    selectMonth: "Select Month",
     selectedRange: "Selected Range",
     quickSelect: "Quick Select",
-    clickDateToSelectWeek:
-      "Click any date to select Mon–Sun",
-    openWeeklyDatePicker:
-      "Open weekly picker",
-    weeklySelectionHelper:
-      "Select by week",
+    clickDateToSelectWeek: "Click any date to select Mon–Sun",
+    clickDateToSelectMonth: "Click any date to select the full month",
+    openWeeklyDatePicker: "Open weekly picker",
+    weeklySelectionHelper: "Select by week",
 
     thisWeek: "This Week",
-    thisWeekHelper:
-      "Current Mon–Sun",
+    thisWeekHelper: "Current Mon–Sun",
 
     nextWeek: "Next Week",
-    nextWeekHelper:
-      "Upcoming Mon–Sun",
+    nextWeekHelper: "Upcoming Mon–Sun",
 
     previousWeek: "Previous Week",
-    previousWeekHelper:
-      "Last full week",
+    previousWeekHelper: "Last full week",
 
     thisMonth: "This Month",
-    thisMonthHelper:
-      "Current month",
+    thisMonthHelper: "Current month",
 
     lastMonth: "Last Month",
-    lastMonthHelper:
-      "Previous month",
+    lastMonthHelper: "Previous month",
 
-    selectedWeek:
-      "Selected Week",
+    selectedWeek: "Selected Week",
   },
 
   admin: {
     title: "Scheduler Admin",
-    description:
-      "View master data and generate schedule",
+    description: "View master data and generate schedule",
 
-    workspaceTitle:
-      "Scheduler Workspace",
+    workspaceTitle: "Scheduler Workspace",
 
-    workspaceDescription:
-      "Plan, view and adjust schedule",
+    workspaceDescription: "Plan, view and adjust schedule",
 
-    backToAdmin:
-      "Back to Admin",
+    backToAdmin: "Back to Admin",
 
     loading: "Loading...",
     generating: "Generating...",
 
-    generateSchedule:
-      "Generate Schedule",
+    generateSchedule: "Generate Schedule",
 
-    scheduleStatus:
-      "Schedule Status",
+    scheduleStatus: "Schedule Status",
 
-    masterData:
-      "Master Data",
+    masterData: "Master Data",
 
-    schedulesTable:
-      "Schedules Table",
+    schedulesTable: "Schedules Table",
 
-    viewMasterData:
-      "View Master Data",
+    viewMasterData: "View Master Data",
 
-    viewSchedulesTable:
-      "View Schedules",
+    viewSchedulesTable: "View Schedules",
 
-    searchMasterData:
-      "Search Master Data",
+    searchMasterData: "Search Master Data",
 
-    searchWorkersOutlet:
-      "Search Workers / Outlet",
+    searchWorkersOutlet: "Search Workers / Outlet",
 
     pending: "Pending",
     confirmed: "Confirmed",
     declined: "Declined",
 
-    allResponse:
-      "All Responses",
+    allResponse: "All Responses",
 
-    addWorker:
-      "Add Worker",
+    addWorker: "Add Worker",
 
-    editSelected:
-      "Edit Selected",
+    editSelected: "Edit Selected",
 
     delete: "Delete",
 
@@ -191,110 +154,77 @@ const workspace = {
     active: "Active",
     inactive: "Inactive",
 
-    fullTime:
-      "Full Time",
+    fullTime: "Full Time",
 
-    partTime:
-      "Part Time",
+    partTime: "Part Time",
 
     na: "-",
 
-    workerLabel:
-      "Worker Label",
+    workerLabel: "Worker Label",
 
-    workerLabelAutoGenerated:
-      "Auto Generated",
+    workerLabelAutoGenerated: "Auto Generated",
 
-    workerNo:
-      "Worker ID",
+    workerNo: "Worker ID",
 
-    workerName:
-      "Worker Name",
+    workerName: "Worker Name",
 
-    employer:
-      "Employer",
+    employer: "Employer",
 
-    permitType:
-      "Permit Type",
+    permitType: "Permit Type",
 
-    paymentType:
-      "Payment Type",
+    paymentType: "Payment Type",
 
-    preferredLocation:
-      "Preferred Location",
+    preferredLocation: "Preferred Location",
 
     phone: "Phone",
     remark: "Remark",
 
-    selectEmployer:
-      "Select Employer",
+    selectEmployer: "Select Employer",
 
-    selectPermitType:
-      "Select Permit Type",
+    selectPermitType: "Select Permit Type",
 
-    selectPaymentType:
-      "Select Payment Type",
+    selectPaymentType: "Select Payment Type",
 
-    selectPreferredLocation:
-      "Select Preferred Location",
+    selectPreferredLocation: "Select Preferred Location",
 
-    workerNameRequired:
-      "Worker name required",
+    workerNameRequired: "Worker name required",
 
-    workerTypeRequired:
-      "Worker type required",
+    workerTypeRequired: "Worker type required",
 
-    workerNoExists:
-      "Worker ID exists: {code}",
+    workerNoExists: "Worker ID exists: {code}",
 
-    deleteWorkerConfirm:
-      "Delete {name}?",
+    deleteWorkerConfirm: "Delete {name}?",
 
-    failedToDeleteWorker:
-      "Failed to delete worker",
+    failedToDeleteWorker: "Failed to delete worker",
 
-    failedToSaveWorker:
-      "Failed to save worker",
+    failedToSaveWorker: "Failed to save worker",
 
-    failedToLoadMasterData:
-      "Failed to load master data",
+    failedToLoadMasterData: "Failed to load master data",
 
-    failedToLoadResults:
-      "Failed to load schedule results",
+    failedToLoadResults: "Failed to load schedule results",
 
-    failedToGenerateSchedule:
-      "Failed to generate schedule",
+    failedToGenerateSchedule: "Failed to generate schedule",
 
-    noMasterDataMatch:
-      "No master data match",
+    noMasterDataMatch: "No master data match",
 
-    noAssignmentsMatch:
-      "No assignments match",
+    noAssignmentsMatch: "No assignments match",
 
-    defaultRangeHelper:
-      "Default is current week (Mon–Sun)",
+    defaultRangeHelper: "Default is current week (Mon–Sun)",
 
     outlets: "Outlets",
-    requirements:
-      "Requirements",
+    requirements: "Requirements",
 
-    availability:
-      "Availability",
+    availability: "Availability",
 
-    schedules:
-      "Schedules",
+    schedules: "Schedules",
 
-    restaurant:
-      "Restaurant",
+    restaurant: "Restaurant",
 
-    response:
-      "Response",
+    response: "Response",
 
-    resend:
-      "Resend",
+    resend: "Resend",
 
-    change:
-      "Change",
+    change: "Change",
 
     yes: "Yes",
     no: "No",
@@ -303,22 +233,17 @@ const workspace = {
     name: "Name",
     id: "ID",
 
-    priority:
-      "Priority",
+    priority: "Priority",
 
-    headcount:
-      "Headcount",
+    headcount: "Headcount",
 
     skill: "Skill",
 
-    available:
-      "Available",
+    available: "Available",
 
-    preferredShift:
-      "Preferred Shift",
+    preferredShift: "Preferred Shift",
 
-    availabilityRecords:
-      "records",
+    availabilityRecords: "records",
 
     zone: "Zone",
     type: "Type",
