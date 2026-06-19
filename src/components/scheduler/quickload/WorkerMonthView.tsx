@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { QuickLoadShift, QuickLoadWorkerMonthRow } from "./types";
 import { getQuickLoadShiftColorConfig } from "./quickLoadShiftColorConfig";
-
+import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
+import { getQuickLoadRemarkColor } from "./quickLoadRemarksConfig";
 type WorkerMonthViewProps = {
   tenantId: string;
   year: number;
@@ -112,6 +113,31 @@ function calculateDayCost(shifts: MonthShift[]): number {
 
 function formatMoney(value: number): string {
   return `$${value.toFixed(2)}`;
+}
+
+function formatPayRateLabel(value: number | undefined): string {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return "";
+  }
+
+  return value.toFixed(2);
+}
+
+function buildMonthLine2Label(input: {
+  tenantId: string;
+  shift: QuickLoadShift;
+}): string {
+  const payRateLabel = formatPayRateLabel(input.shift.payRate);
+
+  if (payRateLabel) return payRateLabel;
+
+  const remarks = input.shift.remarks || "";
+
+  if (getQuickLoadRemarkColor(input.tenantId, remarks)) {
+    return remarks;
+  }
+
+  return "";
 }
 
 function formatDuration(hours: number): string {
@@ -245,6 +271,16 @@ export function WorkerMonthView({
                 const isNotConfirmed =
                   shift.confirmation_status === "NOT_CONFIRMED";
 
+                const line2Label = buildMonthLine2Label({
+                  tenantId,
+                  shift,
+                });
+
+                const workerLabel = buildQuickLoadWorkerDisplayLabel(
+                  worker,
+                  tenantId,
+                );
+
                 return (
                   <div
                     key={shift.id}
@@ -275,16 +311,10 @@ export function WorkerMonthView({
                     </div>
 
                     <div className="truncate font-semibold opacity-95">
-                      {shift.outletName || shift.shift || ""}
+                      {line2Label}
                     </div>
 
-                    <div className="truncate opacity-90">
-                      {typeof shift.payRate === "number" &&
-                      Number.isFinite(shift.payRate) &&
-                      shift.payRate > 0
-                        ? shift.payRate.toFixed(2)
-                        : ""}
-                    </div>
+                    <div className="truncate opacity-90">{workerLabel}</div>
 
                     <div className="truncate opacity-90">
                       {shift.remarks || ""}
