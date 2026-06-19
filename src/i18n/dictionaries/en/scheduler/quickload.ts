@@ -28,11 +28,7 @@ const quickload = {
   month: "Month",
   week: "Week",
   year: "Year",
-  periodWeek: "Week",
-  periodMonth: "Month",
 
-  groupWorker: "Worker",
-  groupOutlet: "Outlet",
   groupBy: "Group by",
 
   worker: "Worker",

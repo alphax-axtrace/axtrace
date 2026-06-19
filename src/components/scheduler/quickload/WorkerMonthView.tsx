@@ -3,18 +3,24 @@
 import { useMemo } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { QuickLoadShift, QuickLoadWorkerMonthRow } from "./types";
-
+import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
 type WorkerMonthViewProps = {
+  tenantId: string;
   year: number;
   month: number;
   rows: QuickLoadWorkerMonthRow[];
+};
+
+type MonthShift = {
+  shift: QuickLoadShift;
+  worker: QuickLoadWorkerMonthRow["worker"];
 };
 
 type CalendarDay = {
   date: string;
   dayNumber: number;
   inMonth: boolean;
-  shifts: QuickLoadShift[];
+  shifts: MonthShift[];
 };
 
 function toIsoDate(date: Date): string {
@@ -39,12 +45,18 @@ function buildCalendarDays(
   const endOffset = lastDay.getDay() === 0 ? 0 : 7 - lastDay.getDay();
   const totalDays = startOffset + lastDay.getDate() + endOffset;
 
-  const shiftByDate = new Map<string, QuickLoadShift[]>();
+  const shiftByDate = new Map<string, MonthShift[]>();
 
   for (const row of rows) {
     for (const day of row.days) {
       const current = shiftByDate.get(day.date) ?? [];
-      shiftByDate.set(day.date, [...current, ...day.shifts]);
+      shiftByDate.set(day.date, [
+        ...current,
+        ...day.shifts.map((shift) => ({
+          shift,
+          worker: row.worker,
+        })),
+      ]);
     }
   }
 
@@ -59,9 +71,9 @@ function buildCalendarDays(
       dayNumber: date.getDate(),
       inMonth: date.getFullYear() === year && date.getMonth() + 1 === month,
       shifts: (shiftByDate.get(isoDate) ?? []).sort((a, b) => {
-        const startCompare = a.start.localeCompare(b.start);
+        const startCompare = a.shift.start.localeCompare(b.shift.start);
         if (startCompare !== 0) return startCompare;
-        return a.workerName.localeCompare(b.workerName);
+        return a.worker.name.localeCompare(b.worker.name);
       }),
     };
   });
@@ -79,8 +91,8 @@ function calculateShiftCost(shift: QuickLoadShift): number {
   return shift.durationHours * shift.payRate;
 }
 
-function calculateDayCost(shifts: QuickLoadShift[]): number {
-  return shifts.reduce((sum, shift) => sum + calculateShiftCost(shift), 0);
+function calculateDayCost(shifts: MonthShift[]): number {
+  return shifts.reduce((sum, item) => sum + calculateShiftCost(item.shift), 0);
 }
 
 function formatMoney(value: number): string {
@@ -91,7 +103,19 @@ function formatDuration(hours: number): string {
   return `${Number.isInteger(hours) ? hours.toFixed(0) : hours.toFixed(1)}h`;
 }
 
-export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
+function buildMonthWorkerLabel(
+  worker: QuickLoadWorkerMonthRow["worker"],
+  tenantId: string,
+): string {
+  return buildQuickLoadWorkerDisplayLabel(worker, tenantId);
+}
+
+export function WorkerMonthView({
+  tenantId,
+  year,
+  month,
+  rows,
+}: WorkerMonthViewProps) {
   const { t } = useI18n();
 
   const calendarDays = useMemo(
@@ -107,7 +131,7 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
   const monthHours = calendarDays.reduce(
     (sum, day) =>
       sum +
-      day.shifts.reduce((daySum, shift) => daySum + shift.durationHours, 0),
+      day.shifts.reduce((daySum, item) => daySum + item.shift.durationHours, 0),
     0,
   );
 
@@ -125,7 +149,7 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
   }
 
   return (
-    <div className="min-w-[1180px] bg-slate-50 p-3 dark:bg-slate-950">
+    <div className="h-full min-w-[1180px] overflow-auto bg-slate-50 p-3 dark:bg-slate-950">
       <div className="mb-3 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
         <div>
           <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -153,7 +177,7 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
             <div
               key={day.date}
               className={[
-                "min-h-[170px] border-b border-r border-slate-200 p-1.5 dark:border-slate-800",
+                "min-h-[170px] border-b border-r border-slate-200 p-1 dark:border-slate-800",
                 day.inMonth
                   ? "bg-white dark:bg-slate-950"
                   : "bg-slate-50 text-slate-300 dark:bg-slate-900/40",
@@ -162,7 +186,7 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span
                   className={[
-                    "text-xs font-semibold",
+                    "text-[11px] font-semibold",
                     day.inMonth
                       ? "text-slate-500 dark:text-slate-400"
                       : "text-slate-300 dark:text-slate-600",
@@ -172,8 +196,8 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
                 </span>
               </div>
 
-              <div className="space-y-1">
-                {day.shifts.map((shift) => (
+              <div className="space-y-0.5">
+                {day.shifts.map(({ shift, worker }) => (
                   <div
                     key={shift.id}
                     title={[
@@ -195,7 +219,7 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
                           ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
                           : shift.status === "UNASSIGNED"
                             ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300"
-                            : "bg-emerald-600 text-white",
+                            : "bg-[#0f8f5f] text-white shadow-sm",
                     ].join(" ")}
                   >
                     <div className="truncate font-bold">
@@ -204,8 +228,8 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
                     </div>
                     <div className="truncate opacity-90">
                       {typeof shift.payRate === "number"
-                        ? `$${shift.payRate.toFixed(2)} · ${shift.workerName}`
-                        : shift.workerName}
+                        ? `$${shift.payRate.toFixed(2)} · ${buildMonthWorkerLabel(worker, tenantId)}`
+                        : buildMonthWorkerLabel(worker, tenantId)}
                     </div>
                     <div className="truncate opacity-90">
                       {shift.outletShortCode || shift.outletName}

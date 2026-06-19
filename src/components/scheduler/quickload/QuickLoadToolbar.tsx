@@ -59,11 +59,31 @@ import type {
   QuickLoadEmploymentFilter,
   QuickLoadFilters,
   QuickLoadOutletGroup,
+  QuickLoadWorker,
 } from "./types";
+import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
+import {
+  getQuickLoadPayRateOptions,
+  type QuickLoadPayRateOption,
+} from "./quickLoadPayRateConfig";
+import { AxTagInput } from "@/components/shared/ui/AxTagInput";
 
 type QuickLoadOption = {
   id: string;
   name: string;
+
+  searchText?: string;
+
+  employmentType?: string;
+  assignmentMode?: string;
+  permitType?: string;
+
+  school?: string;
+  employer?: string;
+  address?: string;
+
+  skills?: string[];
+  preferredLocations?: string[];
 };
 
 type QuickLoadToolbarVariant = "runtime" | "plan";
@@ -99,41 +119,17 @@ type MultiSelectDropdownProps = {
   label: string;
   allLabel: string;
   selectedIds: string[];
-  options: QuickLoadOption[];
+  options: Array<QuickLoadOption | QuickLoadWorker>;
   onChange: (nextIds: string[]) => void;
+  tenantId?: string;
 };
-
-function normalizeSelection(nextIds: string[]): string[] {
-  const cleanIds = Array.from(new Set(nextIds.filter(Boolean)));
-
-  if (cleanIds.length === 0 || cleanIds.includes("all")) {
-    return ["all"];
-  }
-
-  return cleanIds;
-}
-
-function getSummaryLabel(
-  allLabel: string,
-  selectedIds: string[],
-  options: QuickLoadOption[],
-): string {
-  if (selectedIds.includes("all")) return allLabel;
-
-  if (selectedIds.length === 1) {
-    return (
-      options.find((option) => option.id === selectedIds[0])?.name || allLabel
-    );
-  }
-
-  return `${selectedIds.length} selected`;
-}
 
 function MultiSelectDropdown({
   label,
   allLabel,
   selectedIds,
   options,
+  tenantId = "default",
   onChange,
 }: MultiSelectDropdownProps) {
   const { t } = useI18n();
@@ -166,21 +162,52 @@ function MultiSelectDropdown({
         const selected =
           !selectedIds.includes("all") && selectedIds.includes(option.id);
 
-        // Always show selected workers, even during search
-        if (selected) return true;
+        if (selected) {
+          return true;
+        }
 
-        if (!q) return true;
+        if (!q) {
+          return true;
+        }
 
-        return option.name.toLowerCase().includes(q);
+        const searchableText = (option.searchText || option.name).toLowerCase();
+
+        return searchableText.includes(q);
       })
       .sort((a, b) => {
         const aSelected =
           !selectedIds.includes("all") && selectedIds.includes(a.id);
+
         const bSelected =
           !selectedIds.includes("all") && selectedIds.includes(b.id);
 
-        if (aSelected && !bSelected) return -1;
-        if (!aSelected && bSelected) return 1;
+        if (aSelected && !bSelected) {
+          return -1;
+        }
+
+        if (!aSelected && bSelected) {
+          return 1;
+        }
+
+        const employerCompare = (a.employer || "").localeCompare(
+          b.employer || "",
+        );
+        if (employerCompare !== 0) return employerCompare;
+
+        const employmentCompare = (a.employmentType || "").localeCompare(
+          b.employmentType || "",
+        );
+        if (employmentCompare !== 0) return employmentCompare;
+
+        const assignmentCompare = (a.assignmentMode || "").localeCompare(
+          b.assignmentMode || "",
+        );
+        if (assignmentCompare !== 0) return assignmentCompare;
+
+        const permitCompare = (a.permitType || "").localeCompare(
+          b.permitType || "",
+        );
+        if (permitCompare !== 0) return permitCompare;
 
         return a.name.localeCompare(b.name);
       });
@@ -227,7 +254,7 @@ function MultiSelectDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-9 z-[60] w-[280px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
+        <div className="absolute left-0 top-9 z-[60] w-[500px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
           {/* HEADER */}
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500">
@@ -275,7 +302,15 @@ function MultiSelectDropdown({
                   onClick={() => toggleId(option.id)}
                   className="flex w-full items-center justify-between px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-900"
                 >
-                  <span className="truncate">{option.name}</span>
+                  <span
+                    className="min-w-0 flex-1 truncate text-left"
+                    title={option.id}
+                  >
+                    {buildQuickLoadWorkerDisplayLabel(
+                      option as QuickLoadWorker,
+                      tenantId,
+                    )}
+                  </span>
                   {selected && "✓"}
                 </button>
               );
@@ -289,10 +324,11 @@ function MultiSelectDropdown({
 
 export function QuickLoadToolbar({
   variant = "runtime",
-
+  tenantId = "default",
   filters,
   workers = [],
   outlets = [],
+  remarkOptions = [],
   onChange,
 
   startDate,
@@ -311,15 +347,18 @@ export function QuickLoadToolbar({
   copyPreviousWeekAllDisabled = false,
 }: QuickLoadToolbarProps) {
   const { t } = useI18n();
-
+  const payRateOptions = useMemo<QuickLoadPayRateOption[]>(() => {
+    return getQuickLoadPayRateOptions(tenantId);
+  }, [tenantId]);
   const resolvedStartDate =
     startDate ??
     filters?.weekStartDate ??
     normalizeToSchedulerWeekStart(new Date().toISOString().slice(0, 10));
 
-  const isMonthMode = filters?.periodMode === "month";
-
   const weekStartDate = normalizeToSchedulerWeekStart(resolvedStartDate);
+  const weekEndDate = endDate ?? getWeekEndDate(weekStartDate);
+
+  const isMonthMode = filters?.periodMode === "month";
 
   const monthStartDate =
     filters && isMonthMode
@@ -336,10 +375,10 @@ export function QuickLoadToolbar({
             "0",
           ),
         ].join("-")
-      : getWeekEndDate(weekStartDate);
+      : weekEndDate;
 
   const pickerStartDate = isMonthMode ? monthStartDate : weekStartDate;
-  const pickerEndDate = endDate ?? monthEndDate;
+  const pickerEndDate = isMonthMode ? monthEndDate : weekEndDate;
 
   function updateFilter(patch: Partial<QuickLoadFilters>): void {
     if (!filters || !onChange) return;
@@ -350,16 +389,6 @@ export function QuickLoadToolbar({
     });
   }
 
-  function changeWeek(nextStartDate: string): void {
-    const normalizedStartDate = normalizeToSchedulerWeekStart(nextStartDate);
-    const normalizedEndDate = getWeekEndDate(normalizedStartDate);
-
-    if (filters) {
-      updateFilter({ weekStartDate: normalizedStartDate });
-    }
-
-    onDateRangeChange?.(normalizedStartDate, normalizedEndDate);
-  }
   function isFullMonthRange(startDate: string, endDate: string): boolean {
     const year = Number(startDate.slice(0, 4));
     const month = Number(startDate.slice(5, 7));
@@ -415,6 +444,18 @@ export function QuickLoadToolbar({
     onDateRangeChange?.(normalizedStartDate, normalizedEndDate);
   }
 
+  function changeWeek(nextStartDate: string): void {
+    const normalizedStartDate = normalizeToSchedulerWeekStart(nextStartDate);
+    const normalizedEndDate = getWeekEndDate(normalizedStartDate);
+
+    updateFilter({
+      periodMode: "week",
+      weekStartDate: normalizedStartDate,
+    });
+
+    onDateRangeChange?.(normalizedStartDate, normalizedEndDate);
+  }
+
   function moveWeek(days: number): void {
     changeWeek(addDaysIsoDate(weekStartDate, days));
   }
@@ -424,39 +465,7 @@ export function QuickLoadToolbar({
       <div className="flex w-full flex-wrap items-center gap-2 lg:flex-1">
         <button
           type="button"
-          onClick={() => {
-            if (filters?.periodMode === "month") {
-              const current = new Date(filters.year, filters.month - 1, 1);
-              const previous = new Date(
-                current.getFullYear(),
-                current.getMonth() - 1,
-                1,
-              );
-
-              const start = [
-                previous.getFullYear(),
-                String(previous.getMonth() + 1).padStart(2, "0"),
-                "01",
-              ].join("-");
-
-              const end = [
-                previous.getFullYear(),
-                String(previous.getMonth() + 1).padStart(2, "0"),
-                String(
-                  new Date(
-                    previous.getFullYear(),
-                    previous.getMonth() + 1,
-                    0,
-                  ).getDate(),
-                ).padStart(2, "0"),
-              ].join("-");
-
-              changeDateRange(start, end);
-              return;
-            }
-
-            moveWeek(-7);
-          }}
+          onClick={() => moveWeek(-7)}
           className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
           ‹
@@ -466,46 +475,13 @@ export function QuickLoadToolbar({
           startDate={pickerStartDate}
           endDate={pickerEndDate}
           presetMode="all"
-          selectionMode={filters?.periodMode === "month" ? "month" : "week"}
           variant="default"
+          selectionMode={filters?.periodMode === "month" ? "month" : "week"}
           onChange={changeDateRange}
         />
-
         <button
           type="button"
-          onClick={() => {
-            if (filters?.periodMode === "month") {
-              const current = new Date(filters.year, filters.month - 1, 1);
-              const next = new Date(
-                current.getFullYear(),
-                current.getMonth() + 1,
-                1,
-              );
-
-              const start = [
-                next.getFullYear(),
-                String(next.getMonth() + 1).padStart(2, "0"),
-                "01",
-              ].join("-");
-
-              const end = [
-                next.getFullYear(),
-                String(next.getMonth() + 1).padStart(2, "0"),
-                String(
-                  new Date(
-                    next.getFullYear(),
-                    next.getMonth() + 1,
-                    0,
-                  ).getDate(),
-                ).padStart(2, "0"),
-              ].join("-");
-
-              changeDateRange(start, end);
-              return;
-            }
-
-            moveWeek(7);
-          }}
+          onClick={() => moveWeek(7)}
           className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
           ›
@@ -540,6 +516,7 @@ export function QuickLoadToolbar({
               allLabel={t("scheduler.quickload.allWorkers")}
               selectedIds={filters.workerIds}
               options={workers}
+              tenantId={tenantId}
               onChange={(workerIds) => updateFilter({ workerIds })}
             />
 
@@ -548,9 +525,26 @@ export function QuickLoadToolbar({
               allLabel={t("scheduler.quickload.allOutlets")}
               selectedIds={filters.outletIds}
               options={outlets}
+              tenantId={tenantId}
               onChange={(outletIds) => updateFilter({ outletIds })}
             />
+            <select
+              value={filters.payRateFilter ?? "all"}
+              onChange={(event) =>
+                updateFilter({
+                  payRateFilter: event.target.value,
+                })
+              }
+              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <option value="all">{t("scheduler.quickload.payRateAll")}</option>
 
+              {payRateOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {t("scheduler.quickload.payRateFilter")}: {option.label}
+                </option>
+              ))}
+            </select>
             <ToggleChip
               label={t("scheduler.quickload.availability")}
               checked={filters.showAvailability ?? false}
@@ -614,6 +608,31 @@ export function QuickLoadToolbar({
                     {t("scheduler.quickload.responseNoResponse")}
                   </option>
                 </select>
+                <div className="min-w-[220px]">
+                  <AxTagInput
+                    value={
+                      filters.remarksFilter
+                        ? filters.remarksFilter
+                            .split(",")
+                            .map((item) => item.trim())
+                            .filter(Boolean)
+                        : []
+                    }
+                    options={remarkOptions}
+                    placeholder={t("scheduler.quickload.remarksSearch")}
+                    addLabel={t("common.add")}
+                    allowCustom
+                    hideOptionValue
+                    dropdownPlacement="bottom"
+                    dropdownClassName="max-h-72"
+                    density="inline"
+                    onChange={(nextValue) =>
+                      updateFilter({
+                        remarksFilter: nextValue.join(", "),
+                      })
+                    }
+                  />
+                </div>
               </>
             )}
           </>

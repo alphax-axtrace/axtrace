@@ -840,6 +840,16 @@ export function QuickLoadRoot({
   const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
     filters.weekStartDate || startDate || schedulerLoadedWeekStartDate,
   );
+  const effectiveMonthStartDate = [
+    filters.year,
+    String(filters.month).padStart(2, "0"),
+    "01",
+  ].join("-");
+
+  const effectiveToolbarStartDate =
+    filters.periodMode === "month"
+      ? effectiveMonthStartDate
+      : effectiveWeekStartDate;
 
   const workerWeekRows = useMemo(() => {
     const rows = buildWorkerWeekRows({
@@ -1282,7 +1292,7 @@ export function QuickLoadRoot({
                 tenantId={tenantId}
                 filters={{
                   ...filters,
-                  weekStartDate: effectiveWeekStartDate,
+                  weekStartDate: effectiveToolbarStartDate,
                 }}
                 workers={quickLoadState.workers}
                 outlets={quickLoadState.outlets}
@@ -1416,6 +1426,7 @@ export function QuickLoadRoot({
 
             {isMonthMode ? (
               <WorkerMonthView
+                tenantId={tenantId}
                 year={filters.year}
                 month={filters.month}
                 rows={workerMonthRows}

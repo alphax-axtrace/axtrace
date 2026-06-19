@@ -28,11 +28,7 @@ const quickload = {
   month: "เดือน",
   week: "สัปดาห์",
   year: "ปี",
-  periodWeek: "สัปดาห์",
-  periodMonth: "เดือน",
 
-  groupWorker: "พนักงาน",
-  groupOutlet: "สาขา",
   groupBy: "จัดกลุ่มตาม",
 
   worker: "พนักงาน",

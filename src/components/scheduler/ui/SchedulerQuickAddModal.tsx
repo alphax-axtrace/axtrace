@@ -578,7 +578,7 @@ export default function SchedulerQuickAddModal(
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-[880px] flex-col overflow-hidden rounded-[26px] border border-slate-200/90 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950"
+        className="flex max-h-[92vh] w-full max-w-[880px] flex-col overflow-visible rounded-[26px] border border-slate-200/90 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950"
       >
         <div className="border-b border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-start justify-between gap-3">
@@ -617,7 +617,7 @@ export default function SchedulerQuickAddModal(
           • {dateLabel}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-visible px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-visible px-4 py-3">
           <div className="space-y-3">
             <div className="space-y-1.5">
               <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
@@ -757,6 +757,19 @@ export default function SchedulerQuickAddModal(
                   </div>
                 ) : null}
               </div>
+
+              {selectedWorker ? (
+                <div className="mt-1">
+                  <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                    <span className="max-w-[280px] truncate">
+                      {selectedWorker.name}
+                    </span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-slate-400">
+                      {selectedWorker.workerType}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
             </div>
             <div className="space-y-1.5">
               <div className="space-y-1.5">
@@ -1155,9 +1168,6 @@ export default function SchedulerQuickAddModal(
                     addLabel={t("common.add")}
                     singleSelect
                     allowCustom
-                    dropdownPlacement="top"
-                    dropdownClassName="max-h-48"
-                    hideOptionValue
                     onChange={(nextValue) =>
                       setDraft((prev) => ({
                         ...prev,
