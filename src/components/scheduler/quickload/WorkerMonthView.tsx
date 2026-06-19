@@ -275,7 +275,7 @@ export function WorkerMonthView({
                     </div>
 
                     <div className="truncate font-semibold opacity-95">
-                      {shift.outletName || shift.shift || "-"}
+                      {shift.outletName || shift.shift || ""}
                     </div>
 
                     <div className="truncate opacity-90">
@@ -283,11 +283,11 @@ export function WorkerMonthView({
                       Number.isFinite(shift.payRate) &&
                       shift.payRate > 0
                         ? shift.payRate.toFixed(2)
-                        : "-"}
+                        : ""}
                     </div>
 
                     <div className="truncate opacity-90">
-                      {shift.remarks || "-"}
+                      {shift.remarks || ""}
                     </div>
                   </div>
                 );
