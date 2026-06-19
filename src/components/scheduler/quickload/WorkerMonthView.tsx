@@ -6,6 +6,7 @@ import type { QuickLoadShift, QuickLoadWorkerMonthRow } from "./types";
 import { getQuickLoadShiftColorConfig } from "./quickLoadShiftColorConfig";
 import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
 import { getQuickLoadRemarkColor } from "./quickLoadRemarksConfig";
+
 type WorkerMonthViewProps = {
   tenantId: string;
   year: number;
@@ -317,7 +318,7 @@ export function WorkerMonthView({
                     <div className="truncate opacity-90">{workerLabel}</div>
 
                     <div className="truncate opacity-90">
-                      {shift.remarks || ""}
+                      {line2Label === shift.remarks ? "" : shift.remarks || ""}
                     </div>
                   </div>
                 );
