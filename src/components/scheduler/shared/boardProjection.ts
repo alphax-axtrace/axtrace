@@ -17,11 +17,7 @@ import type {
   MoveRecommendationMap,
   QuickLoadWorkerWeekRow,
 } from "@/components/scheduler/quickload/types";
-export type SchedulerBoardPrimitive =
-  | string
-  | number
-  | boolean
-  | null;
+export type SchedulerBoardPrimitive = string | number | boolean | null;
 
 export type SchedulerBoardObject = {
   [key: string]: SchedulerBoardValue;
@@ -34,10 +30,7 @@ export type SchedulerBoardValue =
 
 export type SchedulerBoardRow = SchedulerBoardObject;
 
-export type SchedulerBoardInput =
-  | SchedulerBoardValue
-  | null
-  | undefined;
+export type SchedulerBoardInput = SchedulerBoardValue | null | undefined;
 
 // const BOARD_ROW_ID_FIELDS = [
 //   "id",
@@ -48,11 +41,7 @@ export type SchedulerBoardInput =
 //   "assignment_sk_v2",
 // ] as const;
 
-const BOARD_ROW_ID_FIELDS = [
-  "sk",
-  "source_sk",
-  "id",
-] as const;
+const BOARD_ROW_ID_FIELDS = ["sk", "source_sk", "id"] as const;
 
 const BOARD_ROW_LEGACY_MATCH_FIELDS = [
   "slot_id",
@@ -61,16 +50,12 @@ const BOARD_ROW_LEGACY_MATCH_FIELDS = [
   "assignment_sk_v2",
 ] as const;
 
-function isBoardRow(
-  value: SchedulerBoardInput
-): value is SchedulerBoardRow {
-  return Boolean(value) &&
-    typeof value === "object" &&
-    !Array.isArray(value);
+function isBoardRow(value: SchedulerBoardInput): value is SchedulerBoardRow {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 export function normalizeBoardRow(
-  value: SchedulerBoardInput
+  value: SchedulerBoardInput,
 ): SchedulerBoardRow | null {
   if (!isBoardRow(value)) {
     return null;
@@ -81,7 +66,7 @@ export function normalizeBoardRow(
 
 export function appendBoardRow(
   currentRows: SchedulerBoardRow[],
-  nextRow: SchedulerBoardInput
+  nextRow: SchedulerBoardInput,
 ): SchedulerBoardRow[] {
   const normalizedRow = normalizeBoardRow(nextRow);
 
@@ -94,7 +79,7 @@ export function appendBoardRow(
 
 export function prependBoardRow(
   currentRows: SchedulerBoardRow[],
-  nextRow: SchedulerBoardInput
+  nextRow: SchedulerBoardInput,
 ): SchedulerBoardRow[] {
   const normalizedRow = normalizeBoardRow(nextRow);
 
@@ -107,52 +92,39 @@ export function prependBoardRow(
 
 function getBoardRowStringField(
   row: SchedulerBoardRow,
-  field: string
+  field: string,
 ): string | null {
   const value = row[field];
 
-  return typeof value === "string" && value.trim()
-    ? value
-    : null;
+  return typeof value === "string" && value.trim() ? value : null;
 }
 
-function boardRowMatchesId(
-  row: SchedulerBoardRow,
-  targetId: string
-): boolean {
-  return [
-    ...BOARD_ROW_ID_FIELDS,
-    ...BOARD_ROW_LEGACY_MATCH_FIELDS,
-  ].some(
-    (field) => getBoardRowStringField(row, field) === targetId
+function boardRowMatchesId(row: SchedulerBoardRow, targetId: string): boolean {
+  return [...BOARD_ROW_ID_FIELDS, ...BOARD_ROW_LEGACY_MATCH_FIELDS].some(
+    (field) => getBoardRowStringField(row, field) === targetId,
   );
 }
 
-export function getBoardRowIdentityKeys(
-  row: SchedulerBoardRow
-): string[] {
-  return BOARD_ROW_ID_FIELDS
-    .map((field) => getBoardRowStringField(row, field))
-    .filter((id): id is string => Boolean(id));
+export function getBoardRowIdentityKeys(row: SchedulerBoardRow): string[] {
+  return BOARD_ROW_ID_FIELDS.map((field) =>
+    getBoardRowStringField(row, field),
+  ).filter((id): id is string => Boolean(id));
 }
 
-function hasIdentityOverlap(
-  row: SchedulerBoardRow,
-  ids: Set<string>
-): boolean {
+function hasIdentityOverlap(row: SchedulerBoardRow, ids: Set<string>): boolean {
   return getBoardRowIdentityKeys(row).some((id) => ids.has(id));
 }
 
 export function mergeBoardRows(
   baseRows: SchedulerBoardRow[],
-  injectedRows: SchedulerBoardRow[]
+  injectedRows: SchedulerBoardRow[],
 ): SchedulerBoardRow[] {
   const injectedIds = new Set(
-    injectedRows.flatMap((row) => getBoardRowIdentityKeys(row))
+    injectedRows.flatMap((row) => getBoardRowIdentityKeys(row)),
   );
 
   const visibleBaseRows = baseRows.filter(
-    (row) => !hasIdentityOverlap(row, injectedIds)
+    (row) => !hasIdentityOverlap(row, injectedIds),
   );
 
   const seen = new Set<string>();
@@ -172,16 +144,14 @@ export function mergeBoardRows(
   return mergedRows;
 }
 
+export function toBoardRows(values: SchedulerBoardRow[]): SchedulerBoardRow[];
+
 export function toBoardRows(
-  values: SchedulerBoardRow[]
+  values: SchedulerBoardInput | SchedulerBoardValue[],
 ): SchedulerBoardRow[];
 
 export function toBoardRows(
-  values: SchedulerBoardInput | SchedulerBoardValue[]
-): SchedulerBoardRow[];
-
-export function toBoardRows(
-  values: SchedulerBoardInput | SchedulerBoardValue[] | SchedulerBoardRow[]
+  values: SchedulerBoardInput | SchedulerBoardValue[] | SchedulerBoardRow[],
 ): SchedulerBoardRow[] {
   if (!Array.isArray(values)) {
     return [];
@@ -202,20 +172,18 @@ export function toBoardRows(
 
 export function removeBoardRowsById(
   currentRows: SchedulerBoardRow[],
-  targetId: string
+  targetId: string,
 ): SchedulerBoardRow[] {
   if (!targetId.trim()) {
     return currentRows;
   }
 
-  return currentRows.filter(
-    (row) => !boardRowMatchesId(row, targetId)
-  );
+  return currentRows.filter((row) => !boardRowMatchesId(row, targetId));
 }
 
 export function removeBoardRowsByIds(
   currentRows: SchedulerBoardRow[],
-  targetIds: string[]
+  targetIds: string[],
 ): SchedulerBoardRow[] {
   const ids = targetIds.filter((id) => id.trim());
 
@@ -224,8 +192,7 @@ export function removeBoardRowsByIds(
   }
 
   return currentRows.filter(
-    (row) =>
-      !ids.some((id) => boardRowMatchesId(row, id))
+    (row) => !ids.some((id) => boardRowMatchesId(row, id)),
   );
 }
 
@@ -234,7 +201,7 @@ function isDeletedBoardRow(row: SchedulerBoardRow): boolean {
 }
 
 export function removeDeletedBoardRows(
-  currentRows: SchedulerBoardRow[]
+  currentRows: SchedulerBoardRow[],
 ): SchedulerBoardRow[] {
   return currentRows.filter((row) => !isDeletedBoardRow(row));
 }
@@ -245,10 +212,8 @@ export function projectBoardRows(input: {
   optimisticDeletedRowIds: string[];
 }): SchedulerBoardRow[] {
   return removeBoardRowsByIds(
-    removeDeletedBoardRows(
-      mergeBoardRows(input.baseRows, input.injectedRows)
-    ),
-    input.optimisticDeletedRowIds
+    removeDeletedBoardRows(mergeBoardRows(input.baseRows, input.injectedRows)),
+    input.optimisticDeletedRowIds,
   );
 }
 
@@ -310,42 +275,87 @@ export function replaceBoardRowsForWorkerDate(input: {
     .filter((row): row is SchedulerBoardRow => Boolean(row))
     .map((row) => ({
       ...row,
-      worker_id:
-        getBoardRowWorkerId(row) || targetWorkerId,
+      worker_id: getBoardRowWorkerId(row) || targetWorkerId,
       assigned_worker_id:
-        typeof row.assigned_worker_id === "string" && row.assigned_worker_id.trim()
+        typeof row.assigned_worker_id === "string" &&
+        row.assigned_worker_id.trim()
           ? row.assigned_worker_id
           : targetWorkerId,
-      date:
-        getBoardRowDate(row) || targetDate,
+      date: getBoardRowDate(row) || targetDate,
     }));
 
   const remainingRows = input.currentRows.filter((row) => {
     const rowWorkerId = getBoardRowWorkerId(row);
     const rowDate = getBoardRowDate(row);
 
-    return !(
-      rowWorkerId === targetWorkerId &&
-      rowDate === targetDate
-    );
+    return !(rowWorkerId === targetWorkerId && rowDate === targetDate);
   });
 
-  return [
-    ...remainingRows,
-    ...replacementRows,
-  ];
+  return [...remainingRows, ...replacementRows];
 }
 
-export function isMiscWorkerRow(
-  row: QuickLoadWorkerWeekRow
-): boolean {
+export function isMiscWorkerRow(row: QuickLoadWorkerWeekRow): boolean {
   return (
     row.worker.id === "MISC_CREW" ||
-    row.worker.name
-      .trim()
-      .toUpperCase() ===
-    "MISC CREW"
+    row.worker.name.trim().toUpperCase() === "MISC CREW"
   );
+}
+
+function normalizeWorkerSortValue(value?: string): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+function compareRequiredLast(aValue?: string, bValue?: string): number {
+  const a = normalizeWorkerSortValue(aValue);
+  const b = normalizeWorkerSortValue(bValue);
+
+  if (a && !b) return -1;
+  if (!a && b) return 1;
+  if (!a && !b) return 0;
+
+  return a.localeCompare(b);
+}
+
+function compareRuntimeWorkerRow(
+  a: QuickLoadWorkerWeekRow,
+  b: QuickLoadWorkerWeekRow,
+): number {
+  const employerCompare = compareRequiredLast(
+    a.worker.employer,
+    b.worker.employer,
+  );
+  if (employerCompare !== 0) return employerCompare;
+
+  const employmentCompare = compareRequiredLast(
+    a.worker.employmentType,
+    b.worker.employmentType,
+  );
+  if (employmentCompare !== 0) return employmentCompare;
+
+  const assignmentCompare = compareRequiredLast(
+    a.worker.assignmentMode,
+    b.worker.assignmentMode,
+  );
+  if (assignmentCompare !== 0) return assignmentCompare;
+
+  const permitCompare = compareRequiredLast(
+    a.worker.permitType,
+    b.worker.permitType,
+  );
+  if (permitCompare !== 0) return permitCompare;
+
+  const nameCompare = compareRequiredLast(a.worker.name, b.worker.name);
+  if (nameCompare !== 0) return nameCompare;
+
+  return normalizeWorkerSortValue(a.worker.id).localeCompare(
+    normalizeWorkerSortValue(b.worker.id),
+  );
+}
+
+function sortNormalRuntimeWorkerRows(
+  rows: QuickLoadWorkerWeekRow[],
+): QuickLoadWorkerWeekRow[] {
+  return [...rows].sort(compareRuntimeWorkerRow);
 }
 
 export function sortRuntimeWorkerRows(
@@ -354,7 +364,7 @@ export function sortRuntimeWorkerRows(
   options?: {
     anchorWorkerId?: string;
     targetDate?: string;
-  }
+  },
 ): QuickLoadWorkerWeekRow[] {
   const tierPriority = {
     best: 0,
@@ -365,37 +375,34 @@ export function sortRuntimeWorkerRows(
 
   const miscRows = rows.filter(isMiscWorkerRow);
 
-  const normalRows = rows.filter(
-    (row) => !isMiscWorkerRow(row)
-  );
+  const normalRows = rows.filter((row) => !isMiscWorkerRow(row));
 
-  if (!moveRecommendations || !options?.anchorWorkerId || !options?.targetDate) {
-    return [
-      ...miscRows,
-      ...normalRows,
-    ];
+  if (
+    !moveRecommendations ||
+    !options?.anchorWorkerId ||
+    !options?.targetDate
+  ) {
+    return [...miscRows, ...sortNormalRuntimeWorkerRows(normalRows)];
   }
 
   const getRecommendation = (row: QuickLoadWorkerWeekRow) => {
-    return moveRecommendations[
-      `${row.worker.id}#${options.targetDate}`
-    ];
+    return moveRecommendations[`${row.worker.id}#${options.targetDate}`];
   };
 
   const isSameOutletSameDayRecommendation = (
-    row: QuickLoadWorkerWeekRow
+    row: QuickLoadWorkerWeekRow,
   ): boolean => {
     const recommendation = getRecommendation(row) as
       | (ReturnType<typeof getRecommendation> & {
-        isSameOutletSameDay?: boolean;
-      })
+          isSameOutletSameDay?: boolean;
+        })
       | undefined;
 
     return recommendation?.isSameOutletSameDay === true;
   };
 
   const anchorRows = normalRows.filter(
-    (row) => row.worker.id === options.anchorWorkerId
+    (row) => row.worker.id === options.anchorWorkerId,
   );
 
   const recommendedRows = normalRows
@@ -416,10 +423,8 @@ export function sortRuntimeWorkerRows(
       const aRecommendation = getRecommendation(a);
       const bRecommendation = getRecommendation(b);
 
-      const aSameOutletSameDay =
-        isSameOutletSameDayRecommendation(a);
-      const bSameOutletSameDay =
-        isSameOutletSameDayRecommendation(b);
+      const aSameOutletSameDay = isSameOutletSameDayRecommendation(a);
+      const bSameOutletSameDay = isSameOutletSameDayRecommendation(b);
 
       if (aSameOutletSameDay && !bSameOutletSameDay) {
         return -1;
@@ -472,6 +477,6 @@ export function sortRuntimeWorkerRows(
     ...miscRows,
     ...anchorRows,
     ...recommendedRows,
-    ...otherRows,
+    ...sortNormalRuntimeWorkerRows(otherRows),
   ];
 }

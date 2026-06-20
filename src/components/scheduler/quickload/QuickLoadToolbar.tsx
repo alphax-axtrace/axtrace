@@ -124,6 +124,21 @@ type MultiSelectDropdownProps = {
   tenantId?: string;
 };
 
+function normalizeWorkerSortValue(value?: string): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+function compareRequiredLast(aValue?: string, bValue?: string): number {
+  const a = normalizeWorkerSortValue(aValue);
+  const b = normalizeWorkerSortValue(bValue);
+
+  if (a && !b) return -1;
+  if (!a && b) return 1;
+  if (!a && !b) return 0;
+
+  return a.localeCompare(b);
+}
+
 function MultiSelectDropdown({
   label,
   allLabel,
@@ -189,27 +204,25 @@ function MultiSelectDropdown({
           return 1;
         }
 
-        const employerCompare = (a.employer || "").localeCompare(
-          b.employer || "",
-        );
+        const employerCompare = compareRequiredLast(a.employer, b.employer);
         if (employerCompare !== 0) return employerCompare;
 
-        const employmentCompare = (a.employmentType || "").localeCompare(
-          b.employmentType || "",
+        const employmentCompare = compareRequiredLast(
+          a.employmentType,
+          b.employmentType,
         );
         if (employmentCompare !== 0) return employmentCompare;
 
-        const assignmentCompare = (a.assignmentMode || "").localeCompare(
-          b.assignmentMode || "",
+        const assignmentCompare = compareRequiredLast(
+          a.assignmentMode,
+          b.assignmentMode,
         );
         if (assignmentCompare !== 0) return assignmentCompare;
 
-        const permitCompare = (a.permitType || "").localeCompare(
-          b.permitType || "",
-        );
+        const permitCompare = compareRequiredLast(a.permitType, b.permitType);
         if (permitCompare !== 0) return permitCompare;
 
-        return a.name.localeCompare(b.name);
+        return compareRequiredLast(a.name, b.name);
       });
   }, [options, query, selectedIds]);
 
