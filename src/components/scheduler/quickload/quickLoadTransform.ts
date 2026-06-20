@@ -660,7 +660,7 @@ function normalizeShifts(
 
       const payRateSource =
         typeof slot.pay_rate_source === "string"
-          ? slot.pay_rate_source.trim()
+          ? slot.pay_rate_source.trim().toUpperCase()
           : "";
 
       return {

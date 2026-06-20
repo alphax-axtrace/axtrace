@@ -579,6 +579,13 @@ export async function amendRuntimeShift(args: {
   return quickAddSchedulerApi(args.quickAddBody);
 }
 
+export type RuntimeDateRangeResponse = {
+  ok: boolean;
+  items: unknown[];
+  count?: number;
+  refreshed_at?: string;
+};
+
 export async function fetchRuntimeRowsForWorkerDate(input: {
   tenant_id: string;
   worker_id: string;
@@ -651,6 +658,68 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
         confirmation_status: obj.confirmation_status ?? "CONFIRMED",
       };
     }),
+    count: json.data.count,
+    refreshed_at: json.data.refreshed_at,
+  };
+}
+
+export async function fetchRuntimeRowsForDateRange(input: {
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  worker_ids?: string[];
+  outlet_ids?: string[];
+}): Promise<RuntimeDateRangeResponse> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "runtime_assignment",
+      action: "list_by_date_range",
+      payload: {
+        start_date: input.start_date,
+        end_date: input.end_date,
+        worker_ids: input.worker_ids,
+        outlet_ids: input.outlet_ids,
+      },
+    }),
+  });
+
+  const json = (await response.json()) as {
+    ok?: boolean;
+    data?: {
+      ok?: boolean;
+      items?: unknown[];
+      count?: number;
+      refreshed_at?: string;
+    };
+  };
+
+  if (!response.ok || !json.ok || !json.data?.ok) {
+    return {
+      ok: false,
+      items: [],
+    };
+  }
+
+  return {
+    ok: true,
+    items: json.data.items ?? [],
     count: json.data.count,
     refreshed_at: json.data.refreshed_at,
   };

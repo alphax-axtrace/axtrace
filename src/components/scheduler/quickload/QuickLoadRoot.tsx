@@ -103,6 +103,7 @@ import {
   quickAddSchedulerApi,
   deleteSlotSchedulerApi,
   fetchRuntimeRowsForWorkerDate,
+  fetchRuntimeRowsForDateRange,
   fetchAvailabilityRowsForWorkerDate,
   updateRuntimeDeleteStatus,
   updateRuntimeAssignment,
@@ -132,7 +133,6 @@ import { buildAvailabilityCommunicationText } from "@/components/scheduler/share
 import { buildWorkerWeekNotifySummary } from "../workspace/utils/notifyHelper";
 import { getQuickLoadPayRateOptions } from "./quickLoadPayRateConfig";
 import { getQuickLoadRemarkOptions } from "./quickLoadRemarksConfig";
-import { fetchScheduleProjectionByDateRange } from "@/lib/scheduler/projection/scheduleProjection";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -893,26 +893,33 @@ export function QuickLoadRoot({
       setMonthRuntimeLoading(true);
 
       try {
-        const state = await fetchScheduleProjectionByDateRange({
-          startDate: effectiveMonthStartDate,
-          endDate: effectiveMonthEndDate,
+        const result = await fetchRuntimeRowsForDateRange({
+          tenant_id: tenantId,
+          start_date: effectiveMonthStartDate,
+          end_date: effectiveMonthEndDate,
         });
+
+        if (!result.ok) {
+          return;
+        }
 
         if (cancelled) {
           return;
         }
+
+        const replacementRows = unknownRowsToBoardRows(result.items);
 
         requestAnimationFrame(() => {
           if (cancelled) {
             return;
           }
 
-          setMonthRuntimeRows(state.slots ?? []);
+          setMonthRuntimeRows(replacementRows);
           setMonthRuntimeRangeKey(rangeKey);
         });
       } catch (error) {
         console.error(
-          "[QuickLoadRoot] failed to load month schedule projection",
+          "[QuickLoadRoot] failed to load month runtime rows",
           error,
         );
       } finally {
@@ -929,6 +936,7 @@ export function QuickLoadRoot({
     };
   }, [
     filters.periodMode,
+    tenantId,
     effectiveMonthStartDate,
     effectiveMonthEndDate,
     activeMonthRangeKey,
