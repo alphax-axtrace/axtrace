@@ -2,7 +2,8 @@ const runtime = {
   liveRuntime: "RUNTIME LANGSUNG",
   title: "Penyelarasan Operasi",
   updatedJustNow: "Baru dikemas kini",
-
+  loadingAssignments: "Memuat tugasan runtime terkini",
+  loadingWorkers: "Memuat pekerja",
   awaiting: "Menunggu Respons",
   accepted: "Diterima",
   rejected: "Ditolak",

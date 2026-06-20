@@ -2,7 +2,8 @@ const runtime = {
   liveRuntime: "实时运营",
   title: "运行协调",
   updatedJustNow: "刚刚更新",
-
+  loadingAssignments: "正在加载最新运行任务",
+  loadingWorkers: "正在加载员工",
   awaiting: "等待回复",
   accepted: "已接受",
   rejected: "已拒绝",
@@ -54,7 +55,7 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
-  
+
   recommendationEngine: {
     availableForShiftWindow: "符合班次时间",
     partiallyAvailable: "部分可上班",

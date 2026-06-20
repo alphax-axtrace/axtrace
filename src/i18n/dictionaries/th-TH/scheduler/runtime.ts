@@ -2,7 +2,8 @@ const runtime = {
   liveRuntime: "การปฏิบัติงานแบบเรียลไทม์",
   title: "การประสานงานหน้างาน",
   updatedJustNow: "อัปเดตล่าสุด",
-
+  loadingAssignments: "กำลังโหลดงานรันไทม์ล่าสุด",
+  loadingWorkers: "กำลังโหลดพนักงาน",
   awaiting: "รอการตอบกลับ",
   accepted: "ตอบรับแล้ว",
   rejected: "ปฏิเสธแล้ว",
@@ -54,7 +55,7 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
-  
+
   recommendationEngine: {
     availableForShiftWindow: "พร้อมทำงานตามช่วงเวลาของกะ",
     partiallyAvailable: "พร้อมทำงานบางช่วงเวลา",

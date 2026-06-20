@@ -2,7 +2,8 @@ const runtime = {
   liveRuntime: "LIVE RUNTIME",
   title: "Runtime Coordination",
   updatedJustNow: "Updated just now",
-
+  loadingAssignments: "Loading latest runtime assignments",
+  loadingWorkers: "Workers loading",
   awaiting: "Awaiting",
   accepted: "Accepted",
   rejected: "Rejected",
@@ -54,7 +55,7 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
-  
+
   recommendationEngine: {
     availableForShiftWindow: "Available for shift window",
     partiallyAvailable: "Partially available",

@@ -2,6 +2,8 @@ const runtime = {
   liveRuntime: "稼働状況",
   title: "当日運用管理",
   updatedJustNow: "更新済",
+  loadingAssignments: "最新の勤務データを読み込み中",
+  loadingWorkers: "読み込み対象スタッフ数",
 
   awaiting: "応答待ち",
   accepted: "承諾済",
@@ -54,7 +56,7 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
-  
+
   recommendationEngine: {
     availableForShiftWindow: "シフト時間帯に勤務可能",
     partiallyAvailable: "一部の時間帯で勤務可能",
