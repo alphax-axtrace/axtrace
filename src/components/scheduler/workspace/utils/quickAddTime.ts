@@ -9,53 +9,36 @@
    ----------------------------------------------------------------------
    - keep values in 24h format (backend safe)
    - display in 12h AM/PM (user friendly)
+   - generate 15-minute time blocks
    - reusable across scheduler UI
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   - ADD: Null/undefined guard in formatTimeOptionLabel
-   - FIX: Prevent runtime crash when value is null (e.g. OFF slots without time)
-   - KEEP: Existing time formatting logic unchanged
-   - KEEP: 24h → 12h conversion behavior intact
-   - KEEP: No change to time options, API, or data contract
    ====================================================================== */
 
-export const QUICK_ADD_TIME_OPTIONS: string[] = [
-  "07:00",
-  "07:30",
-  "08:00",
-  "08:30",
-  "09:00",
-  "09:30",
-  "10:00",
-  "10:30",
-  "11:00",
-  "11:30",
-  "12:00",
-  "12:30",
-  "13:00",
-  "13:30",
-  "14:00",
-  "14:30",
-  "15:00",
-  "15:30",
-  "16:00",
-  "16:30",
-  "17:00",
-  "17:30",
-  "18:00",
-  "18:30",
-  "19:00",
-  "19:30",
-  "20:00",
-  "20:30",
-  "21:00", // 👈 this is your missing 9pm
-  "21:30",
-  "22:00",
-  "22:30",
-  "23:00",
-  "23:30",
-];
+const QUICK_ADD_START_MINUTES = 7 * 60;
+const QUICK_ADD_END_MINUTES = 23 * 60 + 30;
+const QUICK_ADD_TIME_STEP_MINUTES = 15;
+
+function toTimeOption(totalMinutes: number): string {
+  const hour = Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
+
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function buildQuickAddTimeOptions(): string[] {
+  const options: string[] = [];
+
+  for (
+    let minutes = QUICK_ADD_START_MINUTES;
+    minutes <= QUICK_ADD_END_MINUTES;
+    minutes += QUICK_ADD_TIME_STEP_MINUTES
+  ) {
+    options.push(toTimeOption(minutes));
+  }
+
+  return options;
+}
+
+export const QUICK_ADD_TIME_OPTIONS: string[] = buildQuickAddTimeOptions();
 
 export function formatTimeOptionLabel(value?: string | null): string {
   if (!value || typeof value !== "string") {
@@ -103,7 +86,7 @@ export function getEndTimeOptionsAfter(startTime: string): string[] {
 
 export function addHoursToTimeOption(
   startTime: string,
-  durationHours: number
+  durationHours: number,
 ): string | null {
   const startMinutes = toMinutes(startTime);
 
