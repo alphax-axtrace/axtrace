@@ -5,7 +5,10 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import type { QuickLoadShift, QuickLoadWorkerMonthRow } from "./types";
 import { getQuickLoadShiftColorConfig } from "./quickLoadShiftColorConfig";
 import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
-import { getQuickLoadRemarkColor } from "./quickLoadRemarksConfig";
+import {
+  getQuickLoadFirstRemarkValue,
+  getQuickLoadRemarkColor,
+} from "./quickLoadRemarksConfig";
 
 type WorkerMonthViewProps = {
   tenantId: string;
@@ -124,6 +127,10 @@ function formatPayRateLabel(value: number | undefined): string {
   return value.toFixed(2);
 }
 
+function isFirstRemarkOnlyTenant(tenantId: string): boolean {
+  return tenantId.trim().toLowerCase() === "infinix";
+}
+
 function buildMonthLine2Label(input: {
   tenantId: string;
   shift: QuickLoadShift;
@@ -133,9 +140,12 @@ function buildMonthLine2Label(input: {
   if (payRateLabel) return payRateLabel;
 
   const remarks = input.shift.remarks || "";
+  const displayRemark = isFirstRemarkOnlyTenant(input.tenantId)
+    ? getQuickLoadFirstRemarkValue(remarks)
+    : remarks;
 
   if (getQuickLoadRemarkColor(input.tenantId, remarks)) {
-    return remarks;
+    return displayRemark;
   }
 
   return "";

@@ -36,12 +36,28 @@ function toInlineColor(
   };
 }
 
-function hasPositionStatusColor(
-  shift: QuickLoadShift,
-): QuickLoadShiftColorConfig | null {
+function isFirstRemarkOnlyTenant(tenantId: string): boolean {
+  return normalize(tenantId) === "INFINIX";
+}
+
+function getFirstRemarkValue(value?: string): string {
+  return (value ?? "").split(",")[0]?.trim() ?? "";
+}
+
+function hasPositionStatusColor(input: {
+  tenantId: string;
+  shift: QuickLoadShift;
+}): QuickLoadShiftColorConfig | null {
+  const { tenantId, shift } = input;
+
   const shiftKey = normalize(shift.shift);
   const outletKey = normalize(shift.outletName);
-  const remarksKey = normalize(shift.remarks);
+  const remarksKey = normalize(
+    isFirstRemarkOnlyTenant(tenantId)
+      ? getFirstRemarkValue(shift.remarks)
+      : shift.remarks,
+  );
+
   const combinedKey = `${shiftKey} ${outletKey} ${remarksKey}`;
 
   if (shift.isOff || combinedKey.includes("OFF")) {
@@ -89,6 +105,15 @@ export function getQuickLoadShiftColorConfig(input: {
   tenantId: string;
   shift: QuickLoadShift;
 }): QuickLoadShiftColorConfig {
+  const positionStatusColor = hasPositionStatusColor({
+    tenantId: input.tenantId,
+    shift: input.shift,
+  });
+
+  if (positionStatusColor) {
+    return positionStatusColor;
+  }
+
   const remarkColor = getQuickLoadRemarkColor(
     input.tenantId,
     input.shift.remarks,
@@ -111,12 +136,6 @@ export function getQuickLoadShiftColorConfig(input: {
       bg: payRateColor,
       text: "#ffffff",
     };
-  }
-
-  const positionStatusColor = hasPositionStatusColor(input.shift);
-
-  if (positionStatusColor) {
-    return positionStatusColor;
   }
 
   return normalize(input.shift.workerId) === "MISC_CREW"

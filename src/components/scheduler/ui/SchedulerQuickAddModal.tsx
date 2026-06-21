@@ -36,6 +36,7 @@ import {
    - KEEP: save, autofill, recommendation rendering, and backend logic unchanged
    ====================================================================== */
 import { AxTagInput } from "@/components/shared/ui/AxTagInput";
+import { getQuickLoadRemarkColor } from "@/components/scheduler/quickload/quickLoadRemarksConfig";
 type RecentQuickAddItem = {
   workerId: string;
   outletId: string;
@@ -170,6 +171,10 @@ function getTenantId(): string {
   }
 
   return "infinix";
+}
+
+function isFirstRemarkOnlyTenant(tenantId: string): boolean {
+  return tenantId.trim().toLowerCase() === "infinix";
 }
 
 function mapRecommendationToRecentItem(
@@ -349,6 +354,10 @@ export default function SchedulerQuickAddModal(
 
   const isSystemCategory = selectedCategory.locationId.trim().length > 0;
   const shouldShowPayRate = draft.category === "SHIFT";
+
+  const remarksPreviewColor = isFirstRemarkOnlyTenant(tenantId)
+    ? getQuickLoadRemarkColor(tenantId, draft.remarks)
+    : null;
   useEffect(() => {
     let cancelled = false;
 
@@ -1166,6 +1175,7 @@ export default function SchedulerQuickAddModal(
                     options={payRateOptions}
                     placeholder={t("scheduler.quickAdd.payRatePlaceholder")}
                     addLabel={t("common.add")}
+                    dropdownPlacement="top"
                     singleSelect
                     allowCustom
                     onChange={(nextValue) =>
@@ -1178,28 +1188,53 @@ export default function SchedulerQuickAddModal(
                 </div>
               ) : null}
               <div className="space-y-1.5 md:col-span-2">
-                <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-                  {t("scheduler.quickAdd.remarksLabel")}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                    {t("scheduler.quickAdd.remarksLabel")}
+                  </label>
 
-                <AxTagInput
-                  value={draft.remarks
-                    .split(",")
-                    .map((item) => item.trim())
-                    .filter(Boolean)}
-                  options={remarkOptions}
-                  placeholder={t("scheduler.quickAdd.remarksPlaceholder")}
-                  addLabel={t("common.add")}
-                  allowCustom
-                  dropdownPlacement="top"
-                  dropdownClassName="max-h-72"
-                  onChange={(nextValue) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      remarks: nextValue.join(", "),
-                    }))
+                  {isFirstRemarkOnlyTenant(tenantId) ? (
+                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                      {t("scheduler.quickAdd.remarksFirstColorHint")}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div
+                  className={[
+                    "rounded-[18px] transition",
+                    remarksPreviewColor
+                      ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-950"
+                      : "",
+                  ].join(" ")}
+                  style={
+                    remarksPreviewColor
+                      ? {
+                          borderColor: remarksPreviewColor,
+                          boxShadow: `0 0 0 2px ${remarksPreviewColor}`,
+                        }
+                      : undefined
                   }
-                />
+                >
+                  <AxTagInput
+                    value={draft.remarks
+                      .split(",")
+                      .map((item) => item.trim())
+                      .filter(Boolean)}
+                    options={remarkOptions}
+                    placeholder={t("scheduler.quickAdd.remarksPlaceholder")}
+                    addLabel={t("common.add")}
+                    allowCustom
+                    dropdownPlacement="top"
+                    dropdownClassName="max-h-72"
+                    onChange={(nextValue) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        remarks: nextValue.join(", "),
+                      }))
+                    }
+                  />
+                </div>
               </div>
             </div>
 

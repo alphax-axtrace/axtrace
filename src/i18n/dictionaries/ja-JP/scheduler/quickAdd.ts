@@ -38,7 +38,7 @@ const quickAdd = {
 
   remarksLabel: "備考",
   remarksPlaceholder: "任意入力",
-
+  remarksFirstColorHint: "シフト色は最初の備考のみ反映されます。",
   footerHint: "登録内容は即時反映されます",
   cancelButton: "キャンセル",
   saveButton: "保存",

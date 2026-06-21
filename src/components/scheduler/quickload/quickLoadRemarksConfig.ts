@@ -103,11 +103,29 @@ function normalizeRemarkKey(value: string | undefined): string {
   return (value ?? "").trim().toUpperCase();
 }
 
+function isFirstRemarkOnlyTenant(tenantId: string): boolean {
+  return normalizeRemarkKey(tenantId) === "INFINIX";
+}
+
+function getFirstRemarkValue(value: string | undefined): string {
+  return (value ?? "").split(",")[0]?.trim() ?? "";
+}
+
+export function getQuickLoadFirstRemarkValue(
+  value: string | undefined,
+): string {
+  return getFirstRemarkValue(value);
+}
+
 export function getQuickLoadRemarkColor(
   tenantId: string,
   value: string | undefined,
 ): string | null {
-  const remarkKey = normalizeRemarkKey(value);
+  const sourceValue = isFirstRemarkOnlyTenant(tenantId)
+    ? getFirstRemarkValue(value)
+    : value;
+
+  const remarkKey = normalizeRemarkKey(sourceValue);
 
   if (!remarkKey) {
     return null;

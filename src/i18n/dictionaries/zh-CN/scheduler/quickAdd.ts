@@ -38,7 +38,7 @@ const quickAdd = {
 
   remarksLabel: "备注",
   remarksPlaceholder: "可选填写",
-
+  remarksFirstColorHint: "班次颜色仅以第一条备注为准。",
   footerHint: "新增后将立即更新排班板",
   cancelButton: "取消",
   saveButton: "保存",

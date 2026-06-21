@@ -38,7 +38,7 @@ const quickAdd = {
 
   remarksLabel: "Catatan",
   remarksPlaceholder: "Pilihan",
-
+  remarksFirstColorHint: "Warna syif mengikut catatan pertama sahaja.",
   footerHint: "Perubahan akan dipaparkan serta-merta",
   cancelButton: "Batal",
   saveButton: "Simpan",

@@ -38,7 +38,7 @@ const quickAdd = {
 
   remarksLabel: "Remarks",
   remarksPlaceholder: "Optional notes",
-
+  remarksFirstColorHint: "Shift color follows the first remark only.",
   footerHint: "Fast add updates the board immediately",
   cancelButton: "Cancel",
   saveButton: "Save",

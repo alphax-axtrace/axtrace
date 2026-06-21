@@ -38,7 +38,7 @@ const quickAdd = {
 
   remarksLabel: "หมายเหตุ",
   remarksPlaceholder: "ไม่บังคับ",
-
+  remarksFirstColorHint: "สีกะจะอ้างอิงจากหมายเหตุรายการแรกเท่านั้น",
   footerHint: "การเปลี่ยนแปลงจะแสดงทันที",
   cancelButton: "ยกเลิก",
   saveButton: "บันทึก",
