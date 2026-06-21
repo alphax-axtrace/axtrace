@@ -125,7 +125,6 @@ import type { Dispatch, SetStateAction } from "react";
 
 import {
   quickAddSchedulerApi,
-  deleteSlotSchedulerApi,
   updateRuntimeDeleteStatus,
   fetchRuntimeRowsForWorkerDate,
   fetchAvailabilityRowsForWorkerDate,
@@ -459,6 +458,8 @@ export async function addShiftRuntimeAction(input: {
 export async function moveShiftRuntimeAction(input: {
   tenantId: string;
   sourceShiftId: string;
+  sourcePk?: string;
+  sourceSk?: string;
   sourceWorkerId: string;
   sourceDate: string;
   targetWorkerId: string;
@@ -504,14 +505,25 @@ export async function moveShiftRuntimeAction(input: {
     return { ok: false };
   }
 
-  const deleteResult = await deleteSlotSchedulerApi({
+  if (!input.sourcePk || !input.sourceSk) {
+    console.error("[runtimeActions] missing pk/sk for CRU move delete", {
+      sourceShiftId: input.sourceShiftId,
+    });
+
+    return { ok: false };
+  }
+
+  const deleteResult = await updateRuntimeDeleteStatus({
     tenant_id: input.tenantId,
-    slot_id: input.sourceShiftId,
-    actor: input.actor ?? "runtime_cut_paste",
+    pk: input.sourcePk,
+    sk: input.sourceSk,
+    is_deleted: true,
     delete_reason: input.deleteReason ?? "runtime_cut_paste",
-    start_date: input.sourceDate,
-    end_date: input.sourceDate,
   });
+
+  if (!deleteResult.ok) {
+    return { ok: false };
+  }
 
   if (!deleteResult.ok) {
     return { ok: false };

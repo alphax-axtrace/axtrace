@@ -445,6 +445,8 @@ export async function updateRuntimeDeleteStatus(input: {
   };
 }
 
+export type RuntimeAssignmentItem = Record<string, unknown>;
+
 export type RuntimeUpdateAssignmentResponse = {
   assignment_update_mode?: "in_place" | "move_create";
   previous_worker_id?: string;
@@ -459,6 +461,7 @@ export type RuntimeUpdateAssignmentResponse = {
   old_sk?: string;
   new_pk?: string;
   new_sk?: string;
+  item?: RuntimeAssignmentItem;
   reason?: string;
 };
 
@@ -540,6 +543,10 @@ export async function updateRuntimeAssignment(input: {
     old_sk: json.data.old_sk,
     new_pk: json.data.new_pk,
     new_sk: json.data.new_sk,
+    item:
+      json.data.item && typeof json.data.item === "object"
+        ? (json.data.item as RuntimeAssignmentItem)
+        : undefined,
     assignment_update_mode: json.data.assignment_update_mode,
     previous_worker_id: json.data.previous_worker_id,
     new_worker_id: json.data.new_worker_id,

@@ -143,12 +143,6 @@ type QuickLoadRootProps = {
   showFilters: boolean;
   onDateRangeChange?: (start: string, end: string) => void;
   onRefreshResults?: () => Promise<void>;
-  onRuntimeRowsPatched?: (input: {
-    workerId: string;
-    date: string;
-    rows: SchedulerBoardRow[];
-  }) => void;
-
   onUpdateConfirmationStatus?: (input: {
     shift: QuickLoadShift;
     workerId: string;
@@ -347,7 +341,6 @@ export function QuickLoadRoot({
   isLoading,
   showFilters,
   onDateRangeChange,
-  onRuntimeRowsPatched,
   onUpdateConfirmationStatus,
   onPreviewNotifySlot,
   onNotifyWorkerSlots,
@@ -666,7 +659,28 @@ export function QuickLoadRoot({
         rows: replacementRows,
       };
     },
-    [tenantId, onRuntimeRowsPatched],
+    [tenantId],
+  );
+
+  const patchRuntimeWorkerDateRows = useCallback(
+    (input: { workerId: string; date: string; rows: SchedulerBoardRow[] }) => {
+      setRuntimeReplacementSlices((current) => {
+        const otherSlices = current.filter(
+          (slice) =>
+            !(slice.workerId === input.workerId && slice.date === input.date),
+        );
+
+        return [
+          ...otherSlices,
+          {
+            workerId: input.workerId,
+            date: input.date,
+            rows: input.rows,
+          },
+        ];
+      });
+    },
+    [],
   );
 
   const handleQuickDelete = async (input: {
@@ -1381,13 +1395,7 @@ export function QuickLoadRoot({
         isResend: notifySummary.isResend,
       });
     },
-    [
-      visibleWorkerWeekRows,
-      schedulerState,
-      tenantId,
-      startDate,
-      onPreviewNotifySlot,
-    ],
+    [visibleWorkerWeekRows, schedulerState, onPreviewNotifySlot],
   );
 
   async function handleConfirmSendWorkerWhatsapp(
@@ -1755,7 +1763,19 @@ export function QuickLoadRoot({
                     date: patchDate,
                   });
                 } else {
-                  await refreshWorkerDateProjection({
+                  const optimisticRows = result.item
+                    ? unknownRowsToBoardRows([result.item])
+                    : [];
+
+                  if (optimisticRows.length > 0) {
+                    patchRuntimeWorkerDateRows({
+                      workerId: newWorkerId,
+                      date: patchDate,
+                      rows: optimisticRows,
+                    });
+                  }
+
+                  void refreshWorkerDateProjection({
                     workerId: newWorkerId,
                     date: patchDate,
                     patchAvailability: false,

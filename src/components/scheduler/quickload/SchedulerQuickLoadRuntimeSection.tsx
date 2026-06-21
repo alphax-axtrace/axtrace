@@ -45,9 +45,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QuickLoadRoot } from "./QuickLoadRoot";
 import type { RawAvailabilityEntry } from "./quickLoadAvailabilityTransform";
 import type { SchedulerState, JobSlot } from "../types";
-import type {
-  FrontendDispatchPreview,
-} from "../workspace/dispatch/dispatchTypes";
+import type { FrontendDispatchPreview } from "../workspace/dispatch/dispatchTypes";
 import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
 import { getString } from "../workspace/utils/workspaceFormatters";
 import { updateRuntimeConfirmationStatus } from "../workspace/api/schedulerWorkspaceApi";
@@ -59,14 +57,9 @@ type Props = {
   endDate: string;
   refreshLoading?: boolean;
 
-  onDateRangeChange: (
-    start: string,
-    end: string
-  ) => void;
+  onDateRangeChange: (start: string, end: string) => void;
 
-  onRefreshResults: (
-    reason: "manual"
-  ) => Promise<void>;
+  onRefreshResults: (reason: "manual") => Promise<void>;
 
   showFilters: boolean;
 
@@ -80,7 +73,7 @@ type Props = {
     slotId: string,
     options?: {
       phoneOverride?: string;
-    }
+    },
   ) => Promise<FrontendDispatchPreview>;
 
   onNotifyWorkerSlots?: (
@@ -89,7 +82,7 @@ type Props = {
       phoneOverride?: string;
       mode?: "worker_weekly" | "generic_batch";
       workerId?: string;
-    }
+    },
   ) => Promise<{
     ok: boolean;
     reason?: string;
@@ -102,38 +95,6 @@ type Props = {
   onDismissAutoAssignFeedback?: () => void;
 };
 
-
-function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
-  const record = slotItem as unknown as Record<string, unknown>;
-
-  const status = (getString(record["status"]) || "").trim().toUpperCase();
-  const shift = (getString(record["shift"]) || "").trim().toUpperCase();
-  const outletId = (getString(record["outlet_id"]) || "").trim().toUpperCase();
-  const outletName = (getString(record["outlet_name"]) || "").trim().toUpperCase();
-  return (
-    status === "OFF" ||
-    shift === "OFF" ||
-    outletId === "OFF" ||
-    outletName === "OFF"
-  );
-}
-function isSlotInsideDateRange(
-  slotItem: JobSlot,
-  startDate: string,
-  endDate: string
-): boolean {
-  const record = slotItem as Record<string, unknown>;
-
-  const date =
-    getString(record["date"]) ||
-    getString(record["shift_date"]);
-
-  if (!date) {
-    return false;
-  }
-
-  return date >= startDate && date <= endDate;
-}
 // const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
 
 function scheduleQuickLoadRuntimeTask(task: () => void): () => void {
@@ -144,39 +105,10 @@ function scheduleQuickLoadRuntimeTask(task: () => void): () => void {
   };
 }
 
-function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
-  const record = slotItem as Record<string, unknown>;
-
-  return (
-    getString(record["source_sk"]) ||
-    getString(record["sk"]) ||
-    getString(record["id"]) ||
-    getString(record["slot_id"]) ||
-    [
-      getString(record["date"]),
-      getString(record["shift_date"]),
-      getString(record["worker_id"]),
-      getString(record["outlet_id"]),
-      getString(record["shift"]),
-      getString(record["start_time"]),
-      getString(record["end_time"]),
-    ]
-      .filter(Boolean)
-      .join("#")
-  );
-}
-
-function isRuntimeManagedOffSource(value: unknown): boolean {
-  const source = getString(value)?.trim().toUpperCase() || "";
-
-  return source === "QUICK_ADD" || source === "FT_OFF_AUTO_CREATE";
-}
-
-
 function buildQuickLoadSchedulerStateWithOffFallback(
   state: SchedulerState,
   _startDate: string,
-  _endDate: string
+  _endDate: string,
 ): SchedulerState {
   return {
     ...state,
@@ -286,7 +218,7 @@ export function SchedulerQuickLoadRuntimeSection({
     const nextState = buildQuickLoadSchedulerStateWithOffFallback(
       schedulerState,
       startDate,
-      endDate
+      endDate,
     );
 
     return {
@@ -306,9 +238,7 @@ export function SchedulerQuickLoadRuntimeSection({
     }
     const record = input.shift as unknown as Record<string, unknown>;
 
-    const pk =
-      getString(record["pk"]) ||
-      getString(record["source_pk"]);
+    const pk = getString(record["pk"]) || getString(record["source_pk"]);
 
     const sk =
       getString(record["sk"]) ||
@@ -337,12 +267,9 @@ export function SchedulerQuickLoadRuntimeSection({
       isLoading={quickLoadLoading}
       showFilters={showFilters}
       onDateRangeChange={handleQuickLoadDateRangeChange}
-      onRuntimeRowsPatched={onRuntimeRowsPatched}
       onUpdateConfirmationStatus={handleUpdateConfirmationStatus}
-
       onPreviewNotifySlot={onPreviewNotifySlot}
       onNotifyWorkerSlots={onNotifyWorkerSlots}
-
       autoAssignFeedbackMessage={autoAssignFeedbackMessage}
       autoAssignFeedbackTone={autoAssignFeedbackTone}
       autoAssignUndoVisible={autoAssignUndoVisible}
