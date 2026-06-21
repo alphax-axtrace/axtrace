@@ -101,7 +101,6 @@ import {
 } from "../workspace/utils/quickAddTime";
 import {
   quickAddSchedulerApi,
-  deleteSlotSchedulerApi,
   fetchRuntimeRowsForWorkerDate,
   fetchRuntimeRowsForDateRange,
   fetchAvailabilityRowsForWorkerDate,
@@ -768,14 +767,41 @@ export function QuickLoadRoot({
 
     if (!result.ok) return;
 
-    await deleteSlotSchedulerApi({
+    const deletePk = shift.pk || shift.source_pk || "";
+    const deleteSk = shift.sk || shift.source_sk || "";
+
+    if (!deletePk || !deleteSk) {
+      console.error(
+        "[QuickLoadRoot] missing pk/sk for runtime cut paste delete",
+        {
+          shift,
+        },
+      );
+      return;
+    }
+
+    const deleteResult = await updateRuntimeDeleteStatus({
       tenant_id: tenantId,
-      slot_id: typeof shift.id === "string" ? shift.id : "",
-      actor: "runtime_cut_paste",
+      pk: deletePk,
+      sk: deleteSk,
+      is_deleted: true,
       delete_reason: "runtime_cut_paste",
-      start_date: cutShift.date,
-      end_date: cutShift.date,
     });
+
+    if (!deleteResult.ok) {
+      console.error("[QuickLoadRoot] runtime cut paste delete failed", {
+        shift,
+        deleteResult,
+      });
+
+      await refreshWorkerDateProjection({
+        workerId: cutShift.workerId,
+        date: cutShift.date,
+        patchAvailability: false,
+      });
+
+      return;
+    }
 
     await Promise.all([
       refreshWorkerDateProjection({
