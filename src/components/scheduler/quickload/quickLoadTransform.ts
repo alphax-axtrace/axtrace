@@ -831,6 +831,36 @@ export function buildQuickLoadState(state: RawSchedulerState): QuickLoadState {
     shifts,
   };
 }
+function buildShiftLookup(
+  shifts: QuickLoadShift[],
+  outletIds: string[],
+): Map<string, QuickLoadShift[]> {
+  const lookup = new Map<string, QuickLoadShift[]>();
+
+  for (const shift of shifts) {
+    if (!isVisibleShift(shift, outletIds)) {
+      continue;
+    }
+
+    const workerKey = normalizeWorkerKey(shift.workerId);
+    const key = `${workerKey}#${shift.date}`;
+
+    const current = lookup.get(key);
+
+    if (current) {
+      current.push(shift);
+      continue;
+    }
+
+    lookup.set(key, [shift]);
+  }
+
+  for (const shiftsForDay of lookup.values()) {
+    shiftsForDay.sort(compareQuickLoadShifts);
+  }
+
+  return lookup;
+}
 
 export function buildWorkerWeekRows(params: {
   quickLoadState: QuickLoadState;
@@ -847,21 +877,15 @@ export function buildWorkerWeekRows(params: {
 
   const weekDates = buildWeekDates(startDate);
 
+  const shiftLookup = buildShiftLookup(quickLoadState.shifts, outletIds);
+
   return quickLoadState.workers
     .filter((worker) => matchesSelectedIds(workerIds, worker.id))
     .map((worker) => {
       const workerKey = normalizeWorkerKey(worker.id);
 
       const days = weekDates.map((date) => {
-        const matchedShifts = quickLoadState.shifts
-          .filter((shift) => {
-            return (
-              normalizeWorkerKey(shift.workerId) === workerKey &&
-              shift.date === date &&
-              isVisibleShift(shift, outletIds)
-            );
-          })
-          .sort(compareQuickLoadShifts);
+        const matchedShifts = shiftLookup.get(`${workerKey}#${date}`) ?? [];
 
         return {
           date,
@@ -900,6 +924,8 @@ export function buildWorkerMonthRows(params: {
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}`;
   const daysInMonth = new Date(year, month, 0).getDate();
 
+  const shiftLookup = buildShiftLookup(quickLoadState.shifts, outletIds);
+
   return quickLoadState.workers
     .filter((worker) => matchesSelectedIds(workerIds, worker.id))
     .map((worker) => {
@@ -912,15 +938,7 @@ export function buildWorkerMonthRows(params: {
         return {
           date,
           availability: [] as QuickLoadAvailabilityOverlay[],
-          shifts: quickLoadState.shifts
-            .filter((shift) => {
-              return (
-                normalizeWorkerKey(shift.workerId) === workerKey &&
-                shift.date === date &&
-                isVisibleShift(shift, outletIds)
-              );
-            })
-            .sort(compareQuickLoadShifts),
+          shifts: shiftLookup.get(`${workerKey}#${date}`) ?? [],
         };
       });
 

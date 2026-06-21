@@ -117,6 +117,7 @@ import type {
   QuickLoadShift,
   QuickLoadWorkerWeekRow,
 } from "./types";
+import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
 import {
   buildAvailabilityOverlay,
   type RawAvailabilityEntry,
@@ -943,6 +944,27 @@ export function QuickLoadRoot({
     monthRuntimeRangeKey,
   ]);
 
+  const availabilityLookup = useMemo(() => {
+    const lookup = new Map<string, QuickLoadAvailabilityOverlay[]>();
+
+    for (const overlay of availabilityOverlays) {
+      const key = `${normalizeWorkerIdForAvailability(
+        overlay.workerId,
+      )}#${overlay.date}`;
+
+      const current = lookup.get(key);
+
+      if (current) {
+        current.push(overlay);
+        continue;
+      }
+
+      lookup.set(key, [overlay]);
+    }
+
+    return lookup;
+  }, [availabilityOverlays]);
+
   const workerWeekRows = useMemo(() => {
     const rows = buildWorkerWeekRows({
       quickLoadState,
@@ -952,16 +974,18 @@ export function QuickLoadRoot({
     });
 
     const rowsWithAvailability = rows.map((row) => {
+      const workerAvailabilityKeyPrefix = normalizeWorkerIdForAvailability(
+        row.worker.id,
+      );
+
       return {
         ...row,
         days: row.days.map((day) => ({
           ...day,
-          availability: availabilityOverlays.filter(
-            (overlay) =>
-              normalizeWorkerIdForAvailability(overlay.workerId) ===
-                normalizeWorkerIdForAvailability(row.worker.id) &&
-              overlay.date === day.date,
-          ),
+          availability:
+            availabilityLookup.get(
+              `${workerAvailabilityKeyPrefix}#${day.date}`,
+            ) ?? [],
         })),
       };
     });
@@ -1060,7 +1084,7 @@ export function QuickLoadRoot({
     filters.employmentFilter,
     filters.payRateFilter,
     filters.remarksFilter,
-    availabilityOverlays,
+    availabilityLookup,
   ]);
 
   const workerMonthRows = useMemo(() => {
@@ -1073,16 +1097,18 @@ export function QuickLoadRoot({
     });
 
     const rowsWithAvailability = rows.map((row) => {
+      const workerAvailabilityKeyPrefix = normalizeWorkerIdForAvailability(
+        row.worker.id,
+      );
+
       return {
         ...row,
         days: row.days.map((day) => ({
           ...day,
-          availability: availabilityOverlays.filter(
-            (overlay) =>
-              normalizeWorkerIdForAvailability(overlay.workerId) ===
-                normalizeWorkerIdForAvailability(row.worker.id) &&
-              overlay.date === day.date,
-          ),
+          availability:
+            availabilityLookup.get(
+              `${workerAvailabilityKeyPrefix}#${day.date}`,
+            ) ?? [],
         })),
       };
     });
@@ -1094,7 +1120,7 @@ export function QuickLoadRoot({
     filters.month,
     filters.workerIds,
     filters.outletIds,
-    availabilityOverlays,
+    availabilityLookup,
   ]);
 
   useEffect(() => {
@@ -1248,86 +1274,95 @@ export function QuickLoadRoot({
     }, 2000);
   }
 
-  async function handleSendWorkerWhatsapp(input: {
-    workerId: string;
-    workerName: string;
-    workerType?: string;
-  }): Promise<void> {
-    setSendingWhatsappWorkerId(input.workerId);
+  const handleSendWorkerWhatsapp = useCallback(
+    async (input: {
+      workerId: string;
+      workerName: string;
+      workerType?: string;
+    }): Promise<void> => {
+      setSendingWhatsappWorkerId(input.workerId);
 
-    window.setTimeout(() => {
-      setSendingWhatsappWorkerId((current) =>
-        current === input.workerId ? null : current,
+      window.setTimeout(() => {
+        setSendingWhatsappWorkerId((current) =>
+          current === input.workerId ? null : current,
+        );
+      }, 3000);
+
+      const row = visibleWorkerWeekRows.find(
+        (item) => item.worker.id === input.workerId,
       );
-    }, 3000);
 
-    const row = visibleWorkerWeekRows.find(
-      (item) => item.worker.id === input.workerId,
-    );
+      const schedulerRecord =
+        typeof schedulerState === "object" && schedulerState !== null
+          ? (schedulerState as Record<string, unknown>)
+          : {};
 
-    const schedulerRecord =
-      typeof schedulerState === "object" && schedulerState !== null
-        ? (schedulerState as Record<string, unknown>)
-        : {};
+      const runtimeSlots = Array.isArray(schedulerRecord["slots"])
+        ? (schedulerRecord["slots"] as JobSlot[])
+        : [];
 
-    const runtimeSlots = Array.isArray(schedulerRecord["slots"])
-      ? (schedulerRecord["slots"] as JobSlot[])
-      : [];
+      const rowSlotIds = new Set(
+        row?.days.flatMap((day) => day.shifts.map((shift) => shift.id)) ?? [],
+      );
 
-    const rowSlotIds = new Set(
-      row?.days.flatMap((day) => day.shifts.map((shift) => shift.id)) ?? [],
-    );
+      const weeklyVisibleSlots = runtimeSlots.filter((slot: JobSlot) => {
+        const record = slot as unknown as Record<string, unknown>;
 
-    const weeklyVisibleSlots = runtimeSlots.filter((slot: JobSlot) => {
-      const record = slot as unknown as Record<string, unknown>;
+        const slotId = String(record["id"] ?? "").trim();
 
-      const slotId = String(record["id"] ?? "").trim();
+        const slotWorkerId = String(
+          record["assigned_worker_id"] ?? record["worker_id"] ?? "",
+        ).trim();
 
-      const slotWorkerId = String(
-        record["assigned_worker_id"] ?? record["worker_id"] ?? "",
-      ).trim();
+        return rowSlotIds.has(slotId) || slotWorkerId === input.workerId;
+      });
 
-      return rowSlotIds.has(slotId) || slotWorkerId === input.workerId;
-    });
+      const notifySummary = buildWorkerWeekNotifySummary(weeklyVisibleSlots);
 
-    const notifySummary = buildWorkerWeekNotifySummary(weeklyVisibleSlots);
+      const sendableSlots = notifySummary.sendableSlots;
 
-    const sendableSlots = notifySummary.sendableSlots;
+      let previewItems: FrontendDispatchItem[] = [];
+      let skippedItems: FrontendDispatchItem[] = [];
 
-    let previewItems: FrontendDispatchItem[] = [];
-    let skippedItems: FrontendDispatchItem[] = [];
+      const firstSlot = sendableSlots[0] ?? weeklyVisibleSlots[0];
 
-    const firstSlot = sendableSlots[0] ?? weeklyVisibleSlots[0];
+      if (firstSlot?.id && onPreviewNotifySlot) {
+        try {
+          const previewResult = await onPreviewNotifySlot(firstSlot.id);
 
-    if (firstSlot?.id && onPreviewNotifySlot) {
-      try {
-        const previewResult = await onPreviewNotifySlot(firstSlot.id);
+          previewItems = normalizeQuickLoadPreviewDispatchItems(
+            previewResult.preview_items ?? previewResult.items,
+          );
 
-        previewItems = normalizeQuickLoadPreviewDispatchItems(
-          previewResult.preview_items ?? previewResult.items,
-        );
-
-        skippedItems = normalizeQuickLoadPreviewDispatchItems(
-          previewResult.skipped_items,
-        );
-      } catch {
-        previewItems = [];
-        skippedItems = [];
+          skippedItems = normalizeQuickLoadPreviewDispatchItems(
+            previewResult.skipped_items,
+          );
+        } catch {
+          previewItems = [];
+          skippedItems = [];
+        }
       }
-    }
 
-    setWhatsappWorkerModal({
-      workerId: input.workerId,
-      workerName: input.workerName,
-      workerType: input.workerType || row?.worker.workerType || "",
-      slots: weeklyVisibleSlots,
-      sendableSlots,
-      weeklyVisibleSlots,
-      previewItems,
-      skippedItems,
-      isResend: notifySummary.isResend,
-    });
-  }
+      setWhatsappWorkerModal({
+        workerId: input.workerId,
+        workerName: input.workerName,
+        workerType: input.workerType || row?.worker.workerType || "",
+        slots: weeklyVisibleSlots,
+        sendableSlots,
+        weeklyVisibleSlots,
+        previewItems,
+        skippedItems,
+        isResend: notifySummary.isResend,
+      });
+    },
+    [
+      visibleWorkerWeekRows,
+      schedulerState,
+      tenantId,
+      startDate,
+      onPreviewNotifySlot,
+    ],
+  );
 
   async function handleConfirmSendWorkerWhatsapp(
     selectedSlots?: JobSlot[],
@@ -1367,6 +1402,35 @@ export function QuickLoadRoot({
       setSendingWhatsappWorkerId(null);
     }
   }
+
+  const handleLastPasteTargetConsumed = useCallback(() => {
+    setLastPasteTarget(null);
+  }, []);
+
+  const handleCutShiftToggle = useCallback(
+    (input: {
+      shift: QuickLoadShift;
+      workerId: string;
+      workerName: string;
+      date: string;
+    }) => {
+      setCutShift((current) => {
+        if (current?.shift.id === input.shift.id) {
+          return null;
+        }
+
+        return input;
+      });
+    },
+    [],
+  );
+
+  const handleSendWorkerWhatsappClick = useCallback(
+    (input: { workerId: string; workerName: string; workerType?: string }) => {
+      void handleSendWorkerWhatsapp(input);
+    },
+    [handleSendWorkerWhatsapp],
+  );
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
@@ -1537,20 +1601,12 @@ export function QuickLoadRoot({
                 startDate={effectiveWeekStartDate}
                 rows={visibleWorkerWeekRows}
                 lastPasteTarget={lastPasteTarget}
-                onLastPasteTargetConsumed={() => setLastPasteTarget(null)}
+                onLastPasteTargetConsumed={handleLastPasteTargetConsumed}
                 filters={filters}
                 moveRecommendations={moveRecommendations}
                 cutShiftId={cutShift?.shift.id ?? null}
                 cutShiftDate={cutShift?.date ?? null}
-                onCutShift={(input) => {
-                  setCutShift((current) => {
-                    if (current?.shift.id === input.shift.id) {
-                      return null;
-                    }
-
-                    return input;
-                  });
-                }}
+                onCutShift={handleCutShiftToggle}
                 onPasteShift={handlePasteShift}
                 onQuickAdd={openQuickCreate}
                 onQuickDelete={handleQuickDelete}
@@ -1559,9 +1615,7 @@ export function QuickLoadRoot({
                 onRefreshWorkerDate={refreshWorkerDateProjection}
                 onCopyAvailabilityLink={handleCopyAvailabilityLink}
                 copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
-                onSendWorkerWhatsapp={(input) => {
-                  void handleSendWorkerWhatsapp(input);
-                }}
+                onSendWorkerWhatsapp={handleSendWorkerWhatsappClick}
                 sendingWhatsappWorkerId={sendingWhatsappWorkerId}
               />
             )}
@@ -1650,35 +1704,38 @@ export function QuickLoadRoot({
                 const newWorkerId =
                   result.new_worker_id || quickCreateTarget.workerId;
 
+                const patchDate = quickCreateTarget.date;
+
+                setQuickCreateOpen(false);
+                setQuickCreateTarget(null);
+                setEditingShift(null);
+
                 if (previousWorkerId && previousWorkerId !== newWorkerId) {
                   await Promise.all([
                     refreshWorkerDateProjection({
                       workerId: previousWorkerId,
-                      date: quickCreateTarget.date,
+                      date: patchDate,
                       patchAvailability: false,
                     }),
                     refreshWorkerDateProjection({
                       workerId: newWorkerId,
-                      date: quickCreateTarget.date,
+                      date: patchDate,
                       patchAvailability: false,
                     }),
                   ]);
 
                   setLastPasteTarget({
                     workerId: newWorkerId,
-                    date: quickCreateTarget.date,
+                    date: patchDate,
                   });
                 } else {
                   await refreshWorkerDateProjection({
                     workerId: newWorkerId,
-                    date: quickCreateTarget.date,
+                    date: patchDate,
                     patchAvailability: false,
                   });
                 }
 
-                setQuickCreateOpen(false);
-                setQuickCreateTarget(null);
-                setEditingShift(null);
                 return;
               }
               const result = await quickAddSchedulerApi({
@@ -1711,14 +1768,17 @@ export function QuickLoadRoot({
                 return;
               }
 
-              await refreshWorkerDateProjection({
-                workerId: quickCreateTarget.workerId,
-                date: quickCreateTarget.date,
-                patchAvailability: false,
-              });
+              const patchWorkerId = quickCreateTarget.workerId;
+              const patchDate = quickCreateTarget.date;
 
               setQuickCreateOpen(false);
               setQuickCreateTarget(null);
+
+              await refreshWorkerDateProjection({
+                workerId: patchWorkerId,
+                date: patchDate,
+                patchAvailability: false,
+              });
             } catch (error) {
               console.error("[QuickLoadRoot] quick add crashed", error);
             } finally {
