@@ -31,6 +31,7 @@ const common = {
   loading: "加载中...",
   settings: "设置",
   search: "搜索",
+  available: "可用",
   reload: "重新加载",
   confirm: "确认",
   notify: "通知",

@@ -8,6 +8,7 @@ const common = {
   loading: "読込中...",
   settings: "設定",
   search: "検索",
+  available: "利用可能",
   reload: "再読込",
   confirm: "確認",
   notify: "通知",

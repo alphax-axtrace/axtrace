@@ -20,6 +20,7 @@ const common = {
   loading: "กำลังโหลด...",
   settings: "การตั้งค่า",
   search: "ค้นหา",
+  available: "พร้อมใช้งาน",
   reload: "โหลดใหม่",
   confirm: "ยืนยัน",
   notify: "แจ้งเตือน",

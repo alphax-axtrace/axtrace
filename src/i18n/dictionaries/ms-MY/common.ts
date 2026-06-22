@@ -19,6 +19,7 @@ const common = {
   loading: "Memuatkan...",
   settings: "Tetapan",
   search: "Cari",
+  available: "Tersedia",
   reload: "Muat Semula",
   confirm: "Sahkan",
   notify: "Maklumkan",

@@ -67,6 +67,10 @@ import {
   type QuickLoadPayRateOption,
 } from "./quickLoadPayRateConfig";
 import { AxTagInput } from "@/components/shared/ui/AxTagInput";
+import {
+  AxPinnedMultiSelectFilter,
+  type AxPinnedMultiSelectOption,
+} from "@/components/shared/ui/AxPinnedMultiSelectFilter";
 
 type QuickLoadOption = {
   id: string;
@@ -137,6 +141,90 @@ function compareRequiredLast(aValue?: string, bValue?: string): number {
   if (!a && !b) return 0;
 
   return a.localeCompare(b);
+}
+
+function sortQuickLoadOptions(
+  options: Array<QuickLoadOption | QuickLoadWorker>,
+  selectedIds: string[],
+): Array<QuickLoadOption | QuickLoadWorker> {
+  return [...options].sort((a, b) => {
+    const aSelected =
+      !selectedIds.includes("all") && selectedIds.includes(a.id);
+
+    const bSelected =
+      !selectedIds.includes("all") && selectedIds.includes(b.id);
+
+    if (aSelected && !bSelected) return -1;
+    if (!aSelected && bSelected) return 1;
+
+    const employerCompare = compareRequiredLast(a.employer, b.employer);
+    if (employerCompare !== 0) return employerCompare;
+
+    const employmentCompare = compareRequiredLast(
+      a.employmentType,
+      b.employmentType,
+    );
+    if (employmentCompare !== 0) return employmentCompare;
+
+    const assignmentCompare = compareRequiredLast(
+      a.assignmentMode,
+      b.assignmentMode,
+    );
+    if (assignmentCompare !== 0) return assignmentCompare;
+
+    const permitCompare = compareRequiredLast(a.permitType, b.permitType);
+    if (permitCompare !== 0) return permitCompare;
+
+    return compareRequiredLast(a.name, b.name);
+  });
+}
+
+function toPinnedMultiSelectOptions(
+  options: Array<QuickLoadOption | QuickLoadWorker>,
+  tenantId: string,
+): AxPinnedMultiSelectOption[] {
+  return options.map((option) => ({
+    id: option.id,
+    label: buildQuickLoadWorkerDisplayLabel(
+      option as QuickLoadWorker,
+      tenantId,
+    ),
+    searchText: option.searchText || option.name,
+  }));
+}
+
+function WorkerPinnedMultiSelectDropdown({
+  label,
+  allLabel,
+  selectedIds,
+  options,
+  tenantId = "default",
+  onChange,
+}: MultiSelectDropdownProps) {
+  const { t } = useI18n();
+
+  const sortedOptions = useMemo(() => {
+    return sortQuickLoadOptions(options, selectedIds);
+  }, [options, selectedIds]);
+
+  const pinnedOptions = useMemo(() => {
+    return toPinnedMultiSelectOptions(sortedOptions, tenantId);
+  }, [sortedOptions, tenantId]);
+
+  return (
+    <AxPinnedMultiSelectFilter
+      label={label}
+      allLabel={allLabel}
+      selectedIds={selectedIds}
+      options={pinnedOptions}
+      onChange={onChange}
+      searchPlaceholder={t("scheduler.quickload.searchPlaceholder")}
+      selectedLabel={t("scheduler.quickload.selected")}
+      availableLabel={t("common.available")}
+      clearLabel={t("scheduler.quickload.clear")}
+      dropdownClassName="w-[500px] sm:w-[500px]"
+    />
+  );
 }
 
 function MultiSelectDropdown({
@@ -524,7 +612,7 @@ export function QuickLoadToolbar({
 
         {filters && (
           <>
-            <MultiSelectDropdown
+            <WorkerPinnedMultiSelectDropdown
               label={t("scheduler.quickload.workers")}
               allLabel={t("scheduler.quickload.allWorkers")}
               selectedIds={filters.workerIds}

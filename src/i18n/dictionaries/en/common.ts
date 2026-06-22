@@ -45,6 +45,7 @@ const common = {
   loading: "Loading...",
   settings: "Settings",
   search: "Search",
+  available: "Available",
   reload: "Reload",
   confirm: "Confirm",
   notify: "Notify",
