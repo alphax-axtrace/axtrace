@@ -28,7 +28,14 @@ import SupportCommentComposer from "./SupportCommentComposer";
 import SupportResolutionComposer from "./SupportResolutionComposer";
 import SupportCollapsibleSection from "./SupportCollapsibleSection";
 import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
-
+import AxCollapseAllToggle from "@/components/shared/ui/AxCollapseAllToggle";
+type SupportInspectorSectionKey =
+  | "workflow"
+  | "resolution"
+  | "conversation"
+  | "details"
+  | "documents"
+  | "timeline";
 type Props = {
   ticket: SupportTicketDetail | null;
   loading: boolean;
@@ -47,7 +54,19 @@ type Props = {
 
   t: (key: string) => string;
 };
-
+function buildDefaultOpenSections(): Record<
+  SupportInspectorSectionKey,
+  boolean
+> {
+  return {
+    workflow: true,
+    resolution: true,
+    conversation: true,
+    details: false,
+    documents: false,
+    timeline: false,
+  };
+}
 function formatDate(value?: string): string {
   if (!value) return "-";
 
@@ -235,7 +254,34 @@ export default function SupportTicketInspector({
   const [previewDoc, setPreviewDoc] = useState<
     NonNullable<SupportTicketDetail["documents"]>[number] | null
   >(null);
+  const [openSections, setOpenSections] = useState<
+    Record<SupportInspectorSectionKey, boolean>
+  >(buildDefaultOpenSections());
 
+  const allExpanded = Object.values(openSections).every(Boolean);
+
+  function setSectionOpen(
+    sectionKey: SupportInspectorSectionKey,
+    open: boolean,
+  ) {
+    setOpenSections((current) => ({
+      ...current,
+      [sectionKey]: open,
+    }));
+  }
+
+  function toggleAllSections() {
+    const nextOpen = !allExpanded;
+
+    setOpenSections({
+      workflow: nextOpen,
+      resolution: nextOpen,
+      conversation: nextOpen,
+      details: nextOpen,
+      documents: nextOpen,
+      timeline: nextOpen,
+    });
+  }
   if (loading) {
     return (
       <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-4 text-sm text-slate-500 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
@@ -291,6 +337,8 @@ export default function SupportTicketInspector({
   const statusFlowSteps = buildSupportTicketStatusFlow(ticket.status, t);
 
   const isClosed = isTerminalTicketStatus(ticket.status);
+
+  const hasResolutionSummary = Boolean(ticket.resolution_summary?.trim());
   return (
     <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-y-auto">
       <div className="border-b border-slate-100 p-4">
@@ -320,10 +368,17 @@ export default function SupportTicketInspector({
         </div>
       </div>
 
-      <div className="space-y-4 p-4">
+      <div className="space-y-3 p-4">
         <section>
-          <div className="mb-2 text-sm font-bold">
-            {t("supportHub.ticketActions")}
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <div className="text-sm font-bold">
+              {t("supportHub.ticketActions")}
+            </div>
+
+            <AxCollapseAllToggle
+              expanded={allExpanded}
+              onToggle={toggleAllSections}
+            />
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -373,7 +428,8 @@ export default function SupportTicketInspector({
 
         <SupportCollapsibleSection
           title={t("supportHub.workflow")}
-          defaultOpen
+          open={openSections.workflow}
+          onOpenChange={(open) => setSectionOpen("workflow", open)}
           headerRight={
             <Chip
               label={t(getStatusLabelKey(ticket.status))}
@@ -384,10 +440,25 @@ export default function SupportTicketInspector({
           <AxStatusFlow steps={statusFlowSteps} compact />
         </SupportCollapsibleSection>
 
+        {hasResolutionSummary ? (
+          <SupportCollapsibleSection
+            title={t("supportHub.resolutionSummary")}
+            open={openSections.resolution}
+            onOpenChange={(open) => setSectionOpen("resolution", open)}
+          >
+            <div className="rounded-xl bg-emerald-50 px-4 py-3">
+              <div className="whitespace-pre-wrap break-words text-sm leading-7 text-emerald-900">
+                {ticket.resolution_summary}
+              </div>
+            </div>
+          </SupportCollapsibleSection>
+        ) : null}
+
         <SupportCollapsibleSection
           title={t("supportHub.conversation")}
           badge={(ticket.comments?.length ?? 0) + 1}
-          defaultOpen
+          open={openSections.conversation}
+          onOpenChange={(open) => setSectionOpen("conversation", open)}
         >
           <div className="space-y-3">
             <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
@@ -450,20 +521,10 @@ export default function SupportTicketInspector({
           </>
         ) : null}
 
-        {ticket.resolution_summary ? (
-          <SupportCollapsibleSection
-            title={t("supportHub.resolutionSummary")}
-            defaultOpen
-          >
-            <div className="rounded-xl bg-emerald-50 p-3 text-sm leading-relaxed text-emerald-900">
-              {ticket.resolution_summary}
-            </div>
-          </SupportCollapsibleSection>
-        ) : null}
-
         <SupportCollapsibleSection
           title={t("supportHub.details")}
-          defaultOpen={false}
+          open={openSections.details}
+          onOpenChange={(open) => setSectionOpen("details", open)}
         >
           <div className="grid gap-2 sm:grid-cols-2">
             <InfoBlock
@@ -501,7 +562,8 @@ export default function SupportTicketInspector({
         <SupportCollapsibleSection
           title={t("supportHub.documents")}
           badge={ticket.documents?.length ?? 0}
-          defaultOpen={false}
+          open={openSections.documents}
+          onOpenChange={(open) => setSectionOpen("documents", open)}
         >
           <div className="mb-2 text-xs text-slate-500">
             {t("supportHub.documentPreviewEnabled")}
@@ -582,7 +644,8 @@ export default function SupportTicketInspector({
         <SupportCollapsibleSection
           title={t("supportHub.timeline")}
           badge={ticket.timeline?.length ?? 0}
-          defaultOpen={false}
+          open={openSections.timeline}
+          onOpenChange={(open) => setSectionOpen("timeline", open)}
         >
           {!ticket.timeline?.length ? (
             <div className="text-sm text-slate-500">
