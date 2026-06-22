@@ -29,6 +29,7 @@ import SupportResolutionComposer from "./SupportResolutionComposer";
 import SupportCollapsibleSection from "./SupportCollapsibleSection";
 import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
 import AxCollapseAllToggle from "@/components/shared/ui/AxCollapseAllToggle";
+import AxMarkdownViewer from "@/components/shared/ui/AxMarkdownViewer";
 type SupportInspectorSectionKey =
   | "workflow"
   | "resolution"
@@ -447,9 +448,10 @@ export default function SupportTicketInspector({
             onOpenChange={(open) => setSectionOpen("resolution", open)}
           >
             <div className="rounded-xl bg-emerald-50 px-4 py-3">
-              <div className="whitespace-pre-wrap break-words text-sm leading-7 text-emerald-900">
-                {ticket.resolution_summary}
-              </div>
+              <AxMarkdownViewer
+                value={ticket.resolution_summary}
+                className="text-emerald-900"
+              />
             </div>
           </SupportCollapsibleSection>
         ) : null}
