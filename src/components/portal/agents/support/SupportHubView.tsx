@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
 import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
@@ -23,7 +24,22 @@ function isMobileViewport(): boolean {
 
 export default function SupportHubView() {
   const { t } = useI18n();
-  const support = useSupportData();
+  const searchParams = useSearchParams();
+
+  const initialTicketRef = useMemo(() => {
+    const open = searchParams?.get("open")?.trim().toLowerCase() ?? "";
+    const ticketRef = searchParams?.get("ticket_ref")?.trim() ?? "";
+
+    if (open !== "ticket") {
+      return null;
+    }
+
+    return ticketRef || null;
+  }, [searchParams]);
+
+  const support = useSupportData({
+    initialTicketRef,
+  });
   const [requesterName, setRequesterName] = useState("");
 
   const [requesterEmail, setRequesterEmail] = useState("");

@@ -26,6 +26,9 @@ type SupportCursor = {
   sk: string;
 };
 
+type UseSupportDataInput = {
+  initialTicketRef?: string | null;
+};
 type SupportListResponse = {
   ok: boolean;
   request_id?: string;
@@ -277,10 +280,17 @@ function buildTimelineEvent(eventType: string, summary: string, actor: string) {
     event_time: new Date().toISOString(),
   };
 }
-export function useSupportData(): UseSupportDataResult {
+export function useSupportData(
+  input: UseSupportDataInput = {},
+): UseSupportDataResult {
   const mountedRef = useRef<boolean>(false);
+  const initialTicketHandledRef = useRef<boolean>(false);
   const ticketsRef = useRef<SupportTicketCompact[]>([]);
   const nextCursorRef = useRef<SupportCursor | undefined>(undefined);
+
+  const initialTicketRef = useMemo(() => {
+    return normalize(input.initialTicketRef) || null;
+  }, [input.initialTicketRef]);
 
   const [tickets, setTickets] = useState<SupportTicketCompact[]>([]);
   const [selectedTicketRef, setSelectedTicketRef] = useState<string | null>(
@@ -369,11 +379,32 @@ export function useSupportData(): UseSupportDataResult {
 
         const incoming = sortSupportTickets(result.data?.items ?? [], sortMode);
 
+        const initialTicketExists =
+          Boolean(initialTicketRef) &&
+          incoming.some((item) => item.ticket_ref === initialTicketRef);
+
+        const currentTicketExists =
+          Boolean(selectedTicketRef) &&
+          incoming.some((item) => item.ticket_ref === selectedTicketRef);
+
+        const shouldDirectLoadInitialTicket =
+          mode === "refresh" &&
+          !initialTicketHandledRef.current &&
+          Boolean(initialTicketRef) &&
+          !initialTicketExists;
+
+        const fallbackTicketRef = currentTicketExists
+          ? selectedTicketRef
+          : (incoming[0]?.ticket_ref ?? null);
+
         const nextSelectedTicketRef =
-          selectedTicketRef &&
-          incoming.some((item) => item.ticket_ref === selectedTicketRef)
-            ? selectedTicketRef
-            : (incoming[0]?.ticket_ref ?? null);
+          !initialTicketHandledRef.current && initialTicketExists
+            ? initialTicketRef
+            : fallbackTicketRef;
+
+        if (mode === "refresh" && !initialTicketHandledRef.current) {
+          initialTicketHandledRef.current = true;
+        }
 
         setTickets((current) =>
           mode === "more"
@@ -384,6 +415,28 @@ export function useSupportData(): UseSupportDataResult {
         nextCursorRef.current = result.data?.next_cursor ?? undefined;
 
         if (mode === "refresh") {
+          if (shouldDirectLoadInitialTicket && initialTicketRef) {
+            setSelectedTicketRef(initialTicketRef);
+            setDetailLoading(true);
+            setDetailError("");
+
+            const detailResult = await fetchTicketDetail(initialTicketRef);
+
+            if (detailResult.ok && detailResult.data?.item) {
+              setSelectedTicket(detailResult.data.item);
+              return;
+            }
+
+            setSelectedTicketRef(fallbackTicketRef);
+
+            if (!fallbackTicketRef) {
+              setSelectedTicket(null);
+            }
+
+            setDetailError("");
+            return;
+          }
+
           setSelectedTicketRef(nextSelectedTicketRef);
 
           if (!nextSelectedTicketRef) {
@@ -398,9 +451,10 @@ export function useSupportData(): UseSupportDataResult {
         );
       } finally {
         setLoading(false);
+        setDetailLoading(false);
       }
     },
-    [selectedTicketRef, sortMode],
+    [initialTicketRef, selectedTicketRef, sortMode],
   );
 
   const selectTicket = useCallback((ticketRef: string) => {
