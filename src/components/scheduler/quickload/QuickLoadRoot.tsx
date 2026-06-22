@@ -74,7 +74,7 @@
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Filter, X } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   buildQuickLoadState,
@@ -507,12 +507,6 @@ export function QuickLoadRoot({
 
     setQuickCreateOpen(true);
   };
-
-  const controlButtonClass =
-    "inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed " +
-    "h-8 sm:h-9 " + // ✅ responsive height
-    "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 " +
-    "dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700";
 
   function normalizeQuickAddCategory(
     value: unknown,
@@ -1153,13 +1147,103 @@ export function QuickLoadRoot({
       };
     });
 
-    return rowsWithAvailability.filter((row) => row.worker.active !== false);
+    return rowsWithAvailability.filter((row) => {
+      if (row.worker.active === false) {
+        return false;
+      }
+
+      const isMiscCrew =
+        row.worker.id === "MISC_CREW" || row.worker.name === "MISC_CREW";
+
+      const hasAvailabilityResponse = row.days.some(
+        (day) => (day.availability ?? []).length > 0,
+      );
+
+      const matchesEmployment =
+        filters.employmentFilter === undefined ||
+        filters.employmentFilter === "all" ||
+        row.worker.workerType === filters.employmentFilter;
+
+      if (!isMiscCrew && !matchesEmployment) {
+        return false;
+      }
+
+      const selectedOutletIds = filters.outletIds.filter(
+        (outletId) => outletId !== "all",
+      );
+
+      const matchesOutlet =
+        selectedOutletIds.length === 0 ||
+        row.days.some((day) =>
+          day.shifts.some((shift) =>
+            selectedOutletIds.includes(shift.outletId),
+          ),
+        );
+
+      if (!isMiscCrew && !matchesOutlet) {
+        return false;
+      }
+
+      const selectedPayRate = normalizePayRateFilterValue(
+        filters.payRateFilter,
+      );
+
+      const matchesPayRate =
+        selectedPayRate === null ||
+        row.days.some((day) =>
+          day.shifts.some(
+            (shift) =>
+              normalizePayRateFilterValue(shift.payRate) === selectedPayRate,
+          ),
+        );
+
+      if (!isMiscCrew && !matchesPayRate) {
+        return false;
+      }
+
+      const selectedRemarks = (filters.remarksFilter ?? "")
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+
+      const matchesRemarks =
+        selectedRemarks.length === 0 ||
+        row.days.some((day) =>
+          day.shifts.some((shift) => {
+            const remarks = (shift.remarks ?? "").toLowerCase();
+
+            return selectedRemarks.some((selectedRemark) =>
+              remarks.includes(selectedRemark),
+            );
+          }),
+        );
+
+      if (!isMiscCrew && !matchesRemarks) {
+        return false;
+      }
+
+      if (!isMiscCrew) {
+        if (filters.responseFilter === "responded") {
+          return hasAvailabilityResponse;
+        }
+
+        if (filters.responseFilter === "no_response") {
+          return !hasAvailabilityResponse;
+        }
+      }
+
+      return true;
+    });
   }, [
     quickLoadState,
     filters.year,
     filters.month,
     filters.workerIds,
     filters.outletIds,
+    filters.responseFilter,
+    filters.employmentFilter,
+    filters.payRateFilter,
+    filters.remarksFilter,
     availabilityLookup,
   ]);
 
