@@ -116,7 +116,11 @@ export default function SupportTicketList({
                     />
                     {ticket.category ? (
                       <Chip
-                        label={t(`supportHub.categories.${ticket.category}`)}
+                        label={t(
+                          `supportHub.categories.${String(ticket.category)
+                            .trim()
+                            .toLowerCase()}`,
+                        )}
                         className="bg-slate-50 text-slate-700 ring-slate-100"
                       />
                     ) : null}

@@ -127,7 +127,7 @@ const supportHub = {
     control_tower: "控制塔",
     productionOrder: "生产订单",
     reporting: "报表",
-    MES: "MES",
+    mes: "MES",
     axtrace: "AxTrace",
   },
   ticketActions: "工单操作",

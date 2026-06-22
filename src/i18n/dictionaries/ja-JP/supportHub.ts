@@ -132,7 +132,7 @@ const supportHub = {
     control_tower: "統合監視",
     productionOrder: "製造指図",
     reporting: "レポート",
-    MES: "MES",
+    mes: "MES",
     axtrace: "AxTrace",
   },
 

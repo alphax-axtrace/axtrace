@@ -97,12 +97,12 @@ export const SUPPORT_TENANT_CONFIG: Partial<
   },
 
   armstrong: {
-    defaultCategory: "MES",
+    defaultCategory: "mes",
     defaultLocation: "AEM (JB)",
     locations: ["AEM (JB)", "AOC (Chang Chun)"],
     categories: [
       {
-        value: "MES",
+        value: "mes",
         labelKey: "supportHub.categories.mes",
       },
       {
