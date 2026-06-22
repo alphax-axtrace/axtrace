@@ -55,7 +55,14 @@ export type SchedulerWorkerRow = {
   workerName: string;
   employmentType: string;
   assignmentMode?: "FIXED" | "FLOATER";
-  workingPackage?: "4_DAY" | "5_DAY" | "6_DAY";
+  workingPackage?:
+    | "1_DAY"
+    | "2_DAY"
+    | "3_DAY"
+    | "4_DAY"
+    | "5_DAY"
+    | "6_DAY"
+    | "7_DAY";
   status: string;
   reliability?: SchedulerWorkerReliability;
   preferredLocation?: string;
@@ -94,7 +101,14 @@ export type WorkerFormState = {
   workerName: string;
   employmentType: string;
   assignmentMode: "FIXED" | "FLOATER";
-  workingPackage: "4_DAY" | "5_DAY" | "6_DAY";
+  workingPackage:
+    | "1_DAY"
+    | "2_DAY"
+    | "3_DAY"
+    | "4_DAY"
+    | "5_DAY"
+    | "6_DAY"
+    | "7_DAY";
   preferredLocation: string;
   preferredLanguage: string;
   preferredLocationsInput: string;
@@ -1532,24 +1546,26 @@ export function WorkerFormModal({
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       >
-                        <option value="4_DAY">
-                          4{" "}
-                          {t(
-                            "scheduler.masterData.workers.form.fixedAssignments.fields.day",
-                          )}
-                        </option>
-                        <option value="5_DAY">
-                          5{" "}
-                          {t(
-                            "scheduler.masterData.workers.form.fixedAssignments.fields.day",
-                          )}
-                        </option>
-                        <option value="6_DAY">
-                          6{" "}
-                          {t(
-                            "scheduler.masterData.workers.form.fixedAssignments.fields.day",
-                          )}
-                        </option>
+                        {[
+                          "1_DAY",
+                          "2_DAY",
+                          "3_DAY",
+                          "4_DAY",
+                          "5_DAY",
+                          "6_DAY",
+                          "7_DAY",
+                        ].map((workingPackage) => {
+                          const dayCount = workingPackage.replace("_DAY", "");
+
+                          return (
+                            <option key={workingPackage} value={workingPackage}>
+                              {dayCount}{" "}
+                              {t(
+                                "scheduler.masterData.workers.form.fixedAssignments.fields.day",
+                              )}
+                            </option>
+                          );
+                        })}
                       </select>
                     </label>
                   </FieldShell>
