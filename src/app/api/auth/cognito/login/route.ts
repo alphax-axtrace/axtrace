@@ -35,7 +35,7 @@ function buildLoginRedirect(req: NextRequest): string {
     tenant: url.searchParams.get("tenant"),
     dev_host: url.searchParams.get("dev_host"),
     locale,
-    next: url.searchParams.get("next"),
+    next: buildSafeNext(url),
   };
 
   const state = Buffer.from(JSON.stringify(statePayload)).toString("base64url");
@@ -51,6 +51,30 @@ function buildLoginRedirect(req: NextRequest): string {
   });
 
   return `https://${domain}/oauth2/authorize?${params.toString()}`;
+}
+
+function buildSafeNext(url: URL): string {
+  const rawNext = url.searchParams.get("next") || "/";
+  const target = new URL(rawNext, url.origin);
+
+  const passthroughKeys = [
+    "tenant",
+    "app",
+    "mode",
+    "open",
+    "ticket_ref",
+    "locale",
+  ] as const;
+
+  passthroughKeys.forEach((key) => {
+    const value = url.searchParams.get(key);
+
+    if (value && !target.searchParams.get(key)) {
+      target.searchParams.set(key, value);
+    }
+  });
+
+  return `${target.pathname}${target.search}`;
 }
 
 export async function GET(req: NextRequest) {

@@ -87,9 +87,13 @@ function getEmploymentShortLabel(employmentType: string): "FT" | "PT" {
 }
 
 function getWorkingPackageLabel(value?: string): string {
-  if (value === "4_DAY") return "4 Days";
-  if (value === "6_DAY") return "6 Days";
-  return "5 Days";
+  const match = value?.match(/^([1-7])_DAY$/);
+
+  if (!match) {
+    return "5 Days";
+  }
+
+  return `${match[1]} Days`;
 }
 
 function getAssignmentLabel(value?: string): string {
@@ -822,10 +826,8 @@ export function WorkerMdmDesktopTable({
                         disabled={savingWorkerId === w.workerId}
                         onClick={(e) => e.stopPropagation()}
                         onChange={async (e) => {
-                          const nextValue = e.target.value as
-                            | "4_DAY"
-                            | "5_DAY"
-                            | "6_DAY";
+                          const nextValue = e.target
+                            .value as SchedulerWorkerRow["workingPackage"];
 
                           setLocalWorkers((prev) =>
                             prev.map((item) =>
@@ -847,15 +849,26 @@ export function WorkerMdmDesktopTable({
                         }}
                         className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                       >
-                        <option value="4_DAY">
-                          {t("scheduler.masterData.workers.fourDay")}
-                        </option>
-                        <option value="5_DAY">
-                          {t("scheduler.masterData.workers.fiveDay")}
-                        </option>
-                        <option value="6_DAY">
-                          {t("scheduler.masterData.workers.sixDay")}
-                        </option>
+                        {[
+                          "1_DAY",
+                          "2_DAY",
+                          "3_DAY",
+                          "4_DAY",
+                          "5_DAY",
+                          "6_DAY",
+                          "7_DAY",
+                        ].map((workingPackage) => {
+                          const dayCount = workingPackage.replace("_DAY", "");
+
+                          return (
+                            <option key={workingPackage} value={workingPackage}>
+                              {dayCount}{" "}
+                              {t(
+                                "scheduler.masterData.workers.form.fixedAssignments.fields.day",
+                              )}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                   ) : (
