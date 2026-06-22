@@ -131,7 +131,7 @@ const supportHub = {
     control_tower: "Control Tower",
     productionOrder: "Production Order",
     reporting: "Reporting",
-    mes: "MES",
+    MES: "MES",
     axtrace: "AxTrace",
   },
   ticketActions: "Ticket Actions",

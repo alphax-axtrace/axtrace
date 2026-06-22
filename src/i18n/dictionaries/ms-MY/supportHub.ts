@@ -132,7 +132,7 @@ const supportHub = {
     control_tower: "Menara Kawalan",
     productionOrder: "Pesanan Pengeluaran",
     reporting: "Pelaporan",
-    mes: "MES",
+    MES: "MES",
     axtrace: "AxTrace",
   },
   ticketActions: "Tindakan Tiket",

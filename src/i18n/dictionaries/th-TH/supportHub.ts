@@ -132,7 +132,7 @@ const supportHub = {
     controlTower: "ศูนย์ควบคุม",
     productionOrder: "คำสั่งผลิต",
     reporting: "รายงาน",
-    mes: "MES",
+    MES: "MES",
     axtrace: "AxTrace",
   },
   ticketActions: "การดำเนินการตั๋ว",
