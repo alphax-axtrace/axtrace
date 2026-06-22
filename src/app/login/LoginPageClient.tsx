@@ -340,7 +340,32 @@ export default function LoginPageClient({
   const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
     "local",
   );
-  const next = searchParams.get("next") || "/";
+  const next = useMemo(() => {
+    if (typeof window === "undefined") {
+      return searchParams.get("next") || "/";
+    }
+
+    const rawNext = searchParams.get("next") || "/";
+    const target = new URL(rawNext, window.location.origin);
+
+    const passthroughKeys = [
+      "app",
+      "mode",
+      "open",
+      "ticket_ref",
+      "locale",
+    ] as const;
+
+    passthroughKeys.forEach((key) => {
+      const value = searchParams.get(key);
+
+      if (value && !target.searchParams.get(key)) {
+        target.searchParams.set(key, value);
+      }
+    });
+
+    return `${target.pathname}${target.search}`;
+  }, [searchParams]);
 
   const tenantFromQuery = normalizeTenant(searchParams.get("tenant") || "");
 
