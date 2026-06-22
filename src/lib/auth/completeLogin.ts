@@ -99,7 +99,9 @@ export type CompleteLoginInput = {
 };
 
 function normalizeTenant(value?: string | null): string {
-  return String(value || "").trim().toLowerCase();
+  return String(value || "")
+    .trim()
+    .toLowerCase();
 }
 
 function isGenericTenantValue(value?: string | null): boolean {
@@ -148,8 +150,13 @@ export function completeLogin(input: CompleteLoginInput): string {
     target.searchParams.delete("tenant");
   }
 
-  target.searchParams.set("mode", "operational");
-  target.searchParams.set("app", "scheduler");
+  if (!target.searchParams.get("mode")) {
+    target.searchParams.set("mode", "operational");
+  }
+
+  if (!target.searchParams.get("app")) {
+    target.searchParams.set("app", "scheduler");
+  }
 
   return target.toString();
 }

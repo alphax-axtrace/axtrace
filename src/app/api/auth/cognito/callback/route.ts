@@ -54,11 +54,15 @@ type CognitoTokenResponse = {
 };
 
 function normalizeText(value: unknown): string {
-  return String(value || "").trim().toLowerCase();
+  return String(value || "")
+    .trim()
+    .toLowerCase();
 }
 
 function normalizeOptionalText(value: unknown): string | null {
-  const v = String(value || "").trim().toLowerCase();
+  const v = String(value || "")
+    .trim()
+    .toLowerCase();
   return v.length > 0 ? v : null;
 }
 
@@ -195,19 +199,18 @@ function buildSessionRedirect(args: {
     tenant?: string | null;
     dev_host?: string | null;
     locale?: string | null;
+    next?: string | null;
   };
 }): NextResponse {
   const tenant = args.stateData?.tenant || args.sessionPayload.tenantId;
   const devHost = args.stateData?.dev_host || null;
-const requestedLocale =
-  args.stateData?.locale ||
-  "en";
+  const requestedLocale = args.stateData?.locale || "en";
 
-const locale = isEnabledLanguage(requestedLocale)
-  ? requestedLocale
-  : "en";
+  const locale = isEnabledLanguage(requestedLocale) ? requestedLocale : "en";
 
-  const redirectUrl = new URL("/", args.origin);
+  const redirectTarget = args.stateData?.next?.trim() || "/";
+
+  const redirectUrl = new URL(redirectTarget, args.origin);
 
   if (tenant) {
     redirectUrl.searchParams.set("tenant", tenant);
@@ -215,20 +218,20 @@ const locale = isEnabledLanguage(requestedLocale)
 
   if (devHost) {
     redirectUrl.searchParams.set("dev_host", devHost);
-}
+  }
 
-redirectUrl.searchParams.set("locale", locale);
+  redirectUrl.searchParams.set("locale", locale);
 
-const res = NextResponse.redirect(redirectUrl);
-res.cookies.set({
-  name: SESSION_COOKIE_NAME,
-  value: JSON.stringify(args.sessionPayload),
-  httpOnly: true,
-  sameSite: "lax",
-  secure: args.origin.startsWith("https://"),
-  path: "/",
-  maxAge: 60 * 60 * 8,
-});
+  const res = NextResponse.redirect(redirectUrl);
+  res.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: JSON.stringify(args.sessionPayload),
+    httpOnly: true,
+    sameSite: "lax",
+    secure: args.origin.startsWith("https://"),
+    path: "/",
+    maxAge: 60 * 60 * 8,
+  });
   if (devHost) {
     res.cookies.set({
       name: "ax_dev_host",
@@ -260,28 +263,25 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
 
   const forwardedHost =
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    url.host;
+    req.headers.get("x-forwarded-host") || req.headers.get("host") || url.host;
 
-  const forwardedProto =
-    req.headers.get("x-forwarded-proto") ||
-    "https";
+  const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
 
   const origin = `${forwardedProto}://${forwardedHost}`;
 
-let stateData: {
-  tenant?: string | null;
-  dev_host?: string | null;
-  locale?: string | null;
-} = {};
+  let stateData: {
+    tenant?: string | null;
+    dev_host?: string | null;
+    locale?: string | null;
+    next?: string | null;
+  } = {};
 
   const stateParam = url.searchParams.get("state");
 
   if (stateParam) {
     try {
       stateData = JSON.parse(
-        Buffer.from(stateParam, "base64url").toString("utf-8")
+        Buffer.from(stateParam, "base64url").toString("utf-8"),
       );
     } catch {
       stateData = {};
@@ -329,13 +329,13 @@ let stateData: {
 
     const { email } = await verifyCognitoIdToken(tokenJson.id_token);
 
-const portalHost = normalizeHostValue(
-  stateData.dev_host ||
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    url.host ||
-    ""
-);
+    const portalHost = normalizeHostValue(
+      stateData.dev_host ||
+        req.headers.get("x-forwarded-host") ||
+        req.headers.get("host") ||
+        url.host ||
+        "",
+    );
 
     const gatewayBase = resolveGatewayBase(portalHost);
     const bootstrapPath = resolveGatewayBootstrapPath();
@@ -368,22 +368,22 @@ const portalHost = normalizeHostValue(
         sessionUser.email ||
         genericUser.email ||
         genericUser.userId ||
-        email
+        email,
     );
 
     const provisionedTenantId = normalizeOptionalText(
       userProfile.tenantId ||
         sessionUser.tenantId ||
         genericUser.tenantId ||
-        data.tenantId
+        data.tenantId,
     );
 
     const provisionedRole = normalizeText(
-      userProfile.role || genericUser.role || data.role || "user"
+      userProfile.role || genericUser.role || data.role || "user",
     );
 
     const provisionedStatus = normalizeText(
-      userProfile.status || genericUser.status || data.status || "inactive"
+      userProfile.status || genericUser.status || data.status || "inactive",
     );
 
     if (!provisionedTenantId) {
@@ -394,21 +394,21 @@ const portalHost = normalizeHostValue(
       return buildRedirectWithError(origin, "inactive_user");
     }
 
-const sessionPayload: SessionPayload = {
-  userId: provisionedEmail || email,
-  email: provisionedEmail || email,
-  tenantId: provisionedTenantId,
-  role: provisionedRole || "user",
-  status: provisionedStatus,
-  provider: "cognito",
-};
+    const sessionPayload: SessionPayload = {
+      userId: provisionedEmail || email,
+      email: provisionedEmail || email,
+      tenantId: provisionedTenantId,
+      role: provisionedRole || "user",
+      status: provisionedStatus,
+      provider: "cognito",
+    };
 
-return buildSessionRedirect({
-  req,
-  origin,
-  sessionPayload,
-  stateData,
-});
+    return buildSessionRedirect({
+      req,
+      origin,
+      sessionPayload,
+      stateData,
+    });
   } catch (err) {
     console.error("[auth/cognito/callback] unexpected error", err);
     return buildRedirectWithError(origin, "unexpected_error");
