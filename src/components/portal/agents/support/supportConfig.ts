@@ -46,10 +46,14 @@ export const SUPPORT_TENANT_CONFIG: Partial<
   demo: DEFAULT_SUPPORT_TENANT_CONFIG,
 
   alphaxtec: {
-    defaultCategory: "sales_traction",
+    defaultCategory: "scheduler",
     defaultLocation: "SG",
     locations: ["SG", "KL"],
     categories: [
+      {
+        value: "scheduler",
+        labelKey: "supportHub.categories.scheduler",
+      },
       {
         value: "sales_traction",
         labelKey: "supportHub.categories.sales_traction",
