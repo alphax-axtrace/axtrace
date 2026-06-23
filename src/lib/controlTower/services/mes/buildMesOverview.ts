@@ -11,6 +11,13 @@ import type {
   MesWorkCenterSourceRow,
 } from "../../types";
 
+type MesProductWithWorkCenterRow = MesProductRow & {
+  plantId: string;
+  plantName?: string;
+  workCenterCode: string;
+  workCenterName?: string;
+};
+
 const MIN_PRODUCT_OUTPUT_QTY = 50;
 
 function toNumber(value: unknown): number {
@@ -22,23 +29,18 @@ function toText(value: unknown): string {
 }
 
 function riskTag(row: MesWorkCenterSourceRow): MesRiskLevel {
-  if (toNumber(row.ngRatePct) >= 5 && toNumber(row.outputQty) >= 100) return "high";
+  if (toNumber(row.ngRatePct) >= 5 && toNumber(row.outputQty) >= 100)
+    return "high";
   if (toNumber(row.ngRatePct) >= 3) return "medium";
   return "low";
 }
 
 function productRiskTag(product: MesProductRow): MesRiskLevel {
-  if (
-    product.ngRatePct >= 5 &&
-    product.outputQty >= MIN_PRODUCT_OUTPUT_QTY
-  ) {
+  if (product.ngRatePct >= 5 && product.outputQty >= MIN_PRODUCT_OUTPUT_QTY) {
     return "high";
   }
 
-  if (
-    product.ngRatePct >= 3 &&
-    product.outputQty >= MIN_PRODUCT_OUTPUT_QTY
-  ) {
+  if (product.ngRatePct >= 3 && product.outputQty >= MIN_PRODUCT_OUTPUT_QTY) {
     return "medium";
   }
 
@@ -55,9 +57,8 @@ function buildFreshness(reportRows: MesReportLevelRow[]): MesFreshness {
 
   return {
     latestReportTime: latest,
-    reportCount: new Set(
-      reportRows.map((row) => row.reportId).filter(Boolean)
-    ).size,
+    reportCount: new Set(reportRows.map((row) => row.reportId).filter(Boolean))
+      .size,
   };
 }
 
@@ -65,7 +66,7 @@ function buildKpis(reportRows: MesReportLevelRow[]): MesKpis {
   const plants = new Set(reportRows.map((row) => row.plantId).filter(Boolean));
 
   const uniqueReports = new Set(
-    reportRows.map((row) => row.reportId).filter(Boolean)
+    reportRows.map((row) => row.reportId).filter(Boolean),
   );
 
   const okQty = reportRows.reduce((sum, row) => sum + toNumber(row.okQty), 0);
@@ -92,7 +93,7 @@ function buildKpis(reportRows: MesReportLevelRow[]): MesKpis {
 }
 
 function buildKpisByPlant(
-  reportRows: MesReportLevelRow[]
+  reportRows: MesReportLevelRow[],
 ): Record<string, MesKpis> {
   const grouped = new Map<string, MesReportLevelRow[]>();
 
@@ -105,12 +106,12 @@ function buildKpisByPlant(
     Array.from(grouped.entries()).map(([plantId, rows]) => [
       plantId,
       buildKpis(rows),
-    ])
+    ]),
   );
 }
 
 function normalizeWorkCenters(
-  rows: MesWorkCenterSourceRow[]
+  rows: MesWorkCenterSourceRow[],
 ): MesWorkCenterRow[] {
   return rows
     .map((row) => ({
@@ -123,32 +124,34 @@ function normalizeWorkCenters(
     .sort((a, b) => b.ngRatePct - a.ngRatePct);
 }
 
-function buildProductRows(rawRows: MesRawDetailRow[]): MesProductRow[] {
-  const grouped = new Map<string, MesProductRow>();
+function buildProductRows(
+  rawRows: MesRawDetailRow[],
+): MesProductWithWorkCenterRow[] {
+  const grouped = new Map<string, MesProductWithWorkCenterRow>();
   const poCodeMap = new Map<string, Set<string>>();
 
-for (const row of rawRows) {
-  const plantId = toText(row.plantId);
-  const workCenterCode = toText(row.workCenterCode);
-  const mitemCode = toText(row.mitemCode);
+  for (const row of rawRows) {
+    const plantId = toText(row.plantId);
+    const workCenterCode = toText(row.workCenterCode);
+    const mitemCode = toText(row.mitemCode);
 
-  if (!plantId || !workCenterCode || !mitemCode) continue;
+    if (!plantId || !workCenterCode || !mitemCode) continue;
 
-  const key = `${plantId}|${workCenterCode}|${mitemCode}`;
+    const key = `${plantId}|${workCenterCode}|${mitemCode}`;
 
-  const moCode = toText(row.moCode);
+    const moCode = toText(row.moCode);
 
-  if (moCode) {
-    const existingPoSet = poCodeMap.get(key) ?? new Set<string>();
-    existingPoSet.add(moCode);
-    poCodeMap.set(key, existingPoSet);
-  }
+    if (moCode) {
+      const existingPoSet = poCodeMap.get(key) ?? new Set<string>();
+      existingPoSet.add(moCode);
+      poCodeMap.set(key, existingPoSet);
+    }
 
-  const existing = grouped.get(key);
+    const existing = grouped.get(key);
 
-  const okQty = toNumber(row.okQty);
-  const ngQty = toNumber(row.ngQty);
-  const outputQty = okQty + ngQty;
+    const okQty = toNumber(row.okQty);
+    const ngQty = toNumber(row.ngQty);
+    const outputQty = okQty + ngQty;
 
     if (!existing) {
       grouped.set(key, {
@@ -158,13 +161,15 @@ for (const row of rawRows) {
         workCenterName: row.workCenterName,
         mitemCode,
         mitemName: row.mitemName,
+        moCode,
         outputQty,
         okQty,
         ngQty,
-ngRatePct: outputQty > 0 ? Number(((ngQty / outputQty) * 100).toFixed(2)) : 0,
-poCount: poCodeMap.get(key)?.size ?? 0,
-moList: Array.from(poCodeMap.get(key) ?? []),
-latestReportTime: row.reportDate,
+        ngRatePct:
+          outputQty > 0 ? Number(((ngQty / outputQty) * 100).toFixed(2)) : 0,
+        poCount: poCodeMap.get(key)?.size ?? 0,
+        moList: Array.from(poCodeMap.get(key) ?? []),
+        latestReportTime: row.reportDate,
       });
       continue;
     }
@@ -185,8 +190,8 @@ latestReportTime: row.reportDate,
         ? Number(((existing.ngQty / existing.outputQty) * 100).toFixed(2))
         : 0;
 
-existing.poCount = poCodeMap.get(key)?.size ?? 0;
-existing.moList = Array.from(poCodeMap.get(key) ?? []);
+    existing.poCount = poCodeMap.get(key)?.size ?? 0;
+    existing.moList = Array.from(poCodeMap.get(key) ?? []);
   }
 
   return Array.from(grouped.values()).sort((a, b) => {
@@ -197,7 +202,7 @@ existing.moList = Array.from(poCodeMap.get(key) ?? []);
 
 function attachProductsToWorkCenters(params: {
   workCenters: MesWorkCenterRow[];
-  productRows: MesProductRow[];
+  productRows: MesProductWithWorkCenterRow[];
 }): MesWorkCenterRow[] {
   const productMap = new Map<string, MesProductRow[]>();
 
@@ -218,7 +223,7 @@ function attachProductsToWorkCenters(params: {
 }
 
 function getTopProductForWorkCenter(
-  wc: MesWorkCenterRow
+  wc: MesWorkCenterRow,
 ): MesProductRow | undefined {
   return (wc.products ?? [])
     .filter((product) => product.outputQty >= MIN_PRODUCT_OUTPUT_QTY)
@@ -273,7 +278,7 @@ export function buildMesOverview(params: {
 
   const filteredRawRows = params.plantId
     ? (params.rawRows ?? []).filter((row) => row.plantId === params.plantId)
-    : params.rawRows ?? [];
+    : (params.rawRows ?? []);
 
   const productRows = buildProductRows(filteredRawRows);
 

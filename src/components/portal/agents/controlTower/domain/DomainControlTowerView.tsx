@@ -50,11 +50,26 @@ type TraceApiResponse = {
 };
 
 function isMesOverview(
-  data: ControlTowerResponse,
+  data: ControlTowerResponse | null,
 ): data is MesOverviewResponse {
-  return data.domain === "mes" && data.action === "overview";
+  return !!data && data.domain === "mes" && data.action === "overview";
 }
 
+function isQualityWorkCenter(
+  data: ControlTowerResponse | null,
+): data is Extract<
+  ControlTowerResponse,
+  {
+    domain: "quality_work_center";
+    action: "quality_work_center";
+  }
+> {
+  return (
+    data !== null &&
+    data.domain === "quality_work_center" &&
+    data.action === "quality_work_center"
+  );
+}
 function isMesTrace(data: unknown): data is MesTraceResponse {
   return (
     typeof data === "object" &&
@@ -71,13 +86,16 @@ function formatNumber(value: number): string {
 export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   const { t } = useI18n();
 
-  const { data, loading, error, lastRefreshed, refresh } = useControlTowerData({
-    tenantId,
-    domain,
-  });
-
   const [plantFilter, setPlantFilter] = useState<PlantFilter>("all");
   const [oeeLens, setOeeLens] = useState<OeeLens>("quality");
+
+  const dataDomain: ControlTowerDomain =
+    oeeLens === "quality" ? "quality_work_center" : domain;
+
+  const { data, loading, error, lastRefreshed, refresh } = useControlTowerData({
+    tenantId,
+    domain: dataDomain,
+  });
   const [selected, setSelected] = useState<SelectedOeeRow | null>(null);
   const [traceDateFrom, setTraceDateFrom] = useState("");
   const [traceDateTo, setTraceDateTo] = useState("");
@@ -109,7 +127,11 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     domain,
   });
   const sortedWorkCenters = useMemo(() => {
-    if (!data || !isMesOverview(data)) return [];
+    if (!data) return [];
+
+    if (!isMesOverview(data)) {
+      return [];
+    }
 
     return [...data.workCenters]
       .filter((row) => plantFilter === "all" || row.plantId === plantFilter)
@@ -120,11 +142,17 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     oeeLens === "performance"
       ? performanceWorkCentersToOeeRows(performanceWorkCenters?.items ?? [], t)
       : oeeLens === "quality"
-        ? qualityWorkCentersToOeeRows(sortedWorkCenters, t)
+        ? isQualityWorkCenter(data)
+          ? qualityWorkCentersToOeeRows(data.items ?? [], t)
+          : []
         : [];
 
   const filteredKpis = useMemo(() => {
-    if (!data || !isMesOverview(data)) return null;
+    if (!data) return null;
+
+    if (isQualityWorkCenter(data)) return null;
+
+    if (!isMesOverview(data)) return null;
 
     if (plantFilter === "all") return data.kpis;
 
@@ -150,6 +178,8 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   }, [data, plantFilter]);
 
   useEffect(() => {
+    if (!data) return;
+    if (!isMesOverview(data)) return;
     if (hasAutoSelected) return;
     if (sortedWorkCenters.length === 0) return;
 
@@ -182,7 +212,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
           },
           body: JSON.stringify({
             tenantId,
-            domain,
+            domain: "mes",
             action: "trace",
             filters: {
               plantId: selectedWorkCenter.plantId,
@@ -276,7 +306,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     );
   }
 
-  if (!data || !isMesOverview(data)) {
+  if (!data) {
     return (
       <div className="p-4 text-sm text-slate-500">
         {t("controlTower.empty")}
@@ -306,7 +336,8 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
               <InfoLine
                 label={t("controlTower.dataCoverage")}
                 value={`${formatNumber(
-                  filteredKpis?.reportCount ?? data.freshness.reportCount,
+                  filteredKpis?.reportCount ??
+                    (isMesOverview(data) ? data.freshness.reportCount : 0),
                 )} ${t("controlTower.mesReports")}`}
               />
 
@@ -319,7 +350,9 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                     .filter(Boolean)
                     .sort()
                     .at(-1) ||
-                  data.freshness.latestReportTime ||
+                  (isMesOverview(data)
+                    ? data.freshness.latestReportTime
+                    : "-") ||
                   "-"
                 }
               />
@@ -385,7 +418,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                       setSelected({
                         plantId: row.plantId,
                         workCenterCode: row.workCenterCode,
-                        mitemCode: child.label,
+                        mitemCode: child.source?.mitemCode,
                         mitemName: child.sublabel,
                       })
                     }
@@ -414,7 +447,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                         setSelected({
                           plantId: row.plantId,
                           workCenterCode: row.workCenterCode,
-                          mitemCode: child.label,
+                          mitemCode: child.source?.mitemCode,
                           mitemName: child.sublabel,
                         })
                       }

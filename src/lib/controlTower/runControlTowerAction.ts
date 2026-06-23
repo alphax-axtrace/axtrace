@@ -403,6 +403,21 @@ export async function runControlTowerAction(
 ): Promise<ControlTowerRunResult> {
   const { tenantId, domain, action } = input;
 
+  if (domain === "quality_work_center") {
+    const adapter = resolveControlTowerAdapter(tenantId, domain);
+
+    if (!adapter.getQualityWorkCenters) {
+      return { ok: false, error: "quality_not_supported" };
+    }
+
+    const data = await adapter.getQualityWorkCenters(input.filters ?? {});
+
+    return {
+      ok: true,
+      data,
+    };
+  }
+
   if (!tenantId) return { ok: false, error: "missing_tenant" };
   if (!domain) return { ok: false, error: "missing_domain" };
 

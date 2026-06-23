@@ -1,27 +1,11 @@
 import type {
-  MesWorkCenterRow,
+  QualityWorkCenterRow,
   MoPerformanceRiskRow,
   PerformanceWorkCenterRow,
 } from "@/lib/controlTower/types";
 import { formatInt, formatNumber, formatPercent } from "@/lib/utils/number";
 import type { OeeMetricWorkCenterRow } from "./types";
 import type { PerformanceTraceRow } from "@/lib/controlTower/types";
-function qualityRate(okQty: number, totalQty: number): number {
-  return totalQty > 0 ? (okQty / totalQty) * 100 : 0;
-}
-
-function workCenterQualityPct(row: MesWorkCenterRow): number {
-  const products = row.products ?? [];
-
-  const totalOkQty = products.reduce((sum, product) => sum + product.okQty, 0);
-
-  const totalQty = products.reduce(
-    (sum, product) => sum + product.outputQty,
-    0,
-  );
-
-  return totalQty > 0 ? (totalOkQty / totalQty) * 100 : 0;
-}
 
 function ngTone(value: number): "default" | "warning" | "bad" {
   if (value >= 1) return "bad";
@@ -39,74 +23,80 @@ function performanceTone(
 }
 
 export function qualityWorkCentersToOeeRows(
-  rows: MesWorkCenterRow[],
+  rows: QualityWorkCenterRow[],
   t: (key: string) => string,
 ): OeeMetricWorkCenterRow[] {
   return rows.map((row) => ({
-    id: `${row.plantId}_${row.workCenterCode}`,
-    plantId: row.plantId,
-    workCenterCode: row.workCenterCode,
-    workCenterName: row.workCenterName,
-    latestActivityTime: row.latestReportTime,
+    id: `${row.plant}_${row.work_center_code}`,
+    plantId: row.plant,
+    workCenterCode: row.work_center_code,
+    workCenterName: row.work_center_name,
+    latestActivityTime: row.latest_report_time,
     source: {
-      plantId: row.plantId,
-      workCenterCode: row.workCenterCode,
+      plantId: row.plant,
+      workCenterCode: row.work_center_code,
     },
     metrics: [
       {
         label: t("controlTower.totalQty"),
-        value: formatNumber(row.outputQty),
+        value: formatNumber(row.total_output_qty),
       },
       {
         label: t("controlTower.qualityPct"),
-        value: formatPercent(workCenterQualityPct(row)),
+        value: formatPercent(row.quality_rate_pct),
         tone: "good",
       },
       {
         label: t("controlTower.ngPct"),
-        value: formatPercent(row.ngRatePct),
-        tone: ngTone(row.ngRatePct),
+        value: formatPercent(row.ng_rate_pct),
+        tone: ngTone(row.ng_rate_pct),
       },
       {
         label: t("controlTower.actions.ngQty"),
-        value: formatNumber(row.ngQty),
-        tone: row.ngQty > 0 ? "bad" : "default",
+        value: formatNumber(row.ng_qty),
+        tone: row.ng_qty > 0 ? "bad" : "default",
       },
     ],
-    children: (row.products ?? []).map((product) => ({
-      id: `${row.plantId}_${row.workCenterCode}_${product.mitemCode}`,
-      label: product.mitemCode,
-      sublabel: product.mitemName,
-      meta: `${formatInt(product.poCount)} ${t(
-        "controlTower.productionOrdersShort",
-      )} • ${formatInt(product.outputQty)} ${t("controlTower.piecesShort")}`,
-      source: {
-        plantId: row.plantId,
-        workCenterCode: row.workCenterCode,
-        mitemCode: product.mitemCode,
-      },
-      metrics: [
-        {
-          label: t("controlTower.totalQty"),
-          value: formatNumber(product.outputQty),
+    children: row.products.map((product, index) => {
+      const productCode =
+        product.mitemCode || product.moCode || `product-${index}`;
+
+      return {
+        id: `${row.plant}_${row.work_center_code}_${productCode}_${index}`,
+        label: product.mitemCode || product.moCode || "-",
+        sublabel: product.mitemName,
+        meta: `${formatInt(product.poCount)} ${t(
+          "controlTower.productionOrdersShort",
+        )} • ${formatInt(product.outputQty)} ${t("controlTower.piecesShort")}`,
+        source: {
+          plantId: row.plant,
+          workCenterCode: row.work_center_code,
+          mitemCode: product.mitemCode,
+          moCode: product.moCode,
         },
-        {
-          label: t("controlTower.qualityPct"),
-          value: formatPercent(qualityRate(product.okQty, product.outputQty)),
-          tone: "good",
-        },
-        {
-          label: t("controlTower.ngPct"),
-          value: formatPercent(product.ngRatePct),
-          tone: ngTone(product.ngRatePct),
-        },
-        {
-          label: t("controlTower.actions.ngQty"),
-          value: formatNumber(product.ngQty),
-          tone: product.ngQty > 0 ? "bad" : "default",
-        },
-      ],
-    })),
+        metrics: [
+          {
+            label: t("controlTower.totalQty"),
+            value: formatNumber(product.outputQty),
+          },
+          {
+            label: t("controlTower.qualityPct"),
+            value: formatPercent(product.qualityRatePct),
+            tone: "good",
+          },
+          {
+            label: t("controlTower.ngPct"),
+            value: formatPercent(product.ngRatePct),
+            tone: ngTone(product.ngRatePct),
+          },
+          {
+            label: t("controlTower.actions.ngQty"),
+            value: formatNumber(product.ngQty),
+            tone: product.ngQty > 0 ? "bad" : "default",
+          },
+        ],
+      };
+    }),
   }));
 }
 

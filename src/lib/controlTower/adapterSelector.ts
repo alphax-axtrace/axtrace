@@ -1,14 +1,12 @@
 import { getControlTowerTenantConfig } from "./tenantControlTowerConfig";
 import { createControlTowerCruAdapter } from "./adapters/controlTowerCruAdapter";
 import { createMesJsonSnapshotAdapter } from "./adapters/mesJsonSnapshotAdapter";
-import type {
-  ControlTowerAdapter,
-  ControlTowerDomain,
-} from "./types";
+import { createQualityWorkCenterAdapter } from "./adapters/qualityWorkCenterAdapter";
+import type { ControlTowerAdapter, ControlTowerDomain } from "./types";
 
 export function resolveControlTowerAdapter(
   tenantId: string,
-  domain: ControlTowerDomain
+  domain: ControlTowerDomain,
 ): ControlTowerAdapter {
   const config = getControlTowerTenantConfig(tenantId, domain);
 
@@ -20,11 +18,13 @@ export function resolveControlTowerAdapter(
     return createControlTowerCruAdapter(tenantId);
   }
 
+  if (config.adapter === "control_tower_quality_cru") {
+    return createQualityWorkCenterAdapter(tenantId);
+  }
+
   if (config.adapter === "mes_json_snapshot") {
     if (!config.snapshotPath) {
-      throw new Error(
-        `Missing snapshotPath for ${tenantId}/${domain}`
-      );
+      throw new Error(`Missing snapshotPath for ${tenantId}/${domain}`);
     }
 
     return createMesJsonSnapshotAdapter(config.snapshotPath);

@@ -2,12 +2,13 @@
 // CORE DOMAIN TYPES
 // =============================
 
-export type ControlTowerDomain = "mes" | "erp" | "ot";
+export type ControlTowerDomain = "mes" | "erp" | "ot" | "quality_work_center";
 
 export type ControlTowerAction =
   | "overview"
   | "trace"
   | "refresh"
+  | "quality_work_center"
   | "performance_overview"
   | "performance_work_center"
   | "mo_performance_risk"
@@ -17,7 +18,8 @@ export type ControlTowerAdapterKey =
   | "mes_json_snapshot"
   | "erp_json_snapshot"
   | "ot_json_snapshot"
-  | "control_tower_cru";
+  | "control_tower_cru"
+  | "control_tower_quality_cru";
 
 export type ControlTowerTenantConfig = {
   tenantId: string;
@@ -27,7 +29,7 @@ export type ControlTowerTenantConfig = {
 
   snapshotPath?: string;
 
-  fallbackAdapter?: Exclude<ControlTowerAdapterKey, "control_tower_cru">;
+  fallbackAdapter?: ControlTowerAdapterKey;
 };
 
 // =============================
@@ -123,18 +125,21 @@ export type MesWorkCenterSourceRow = {
 };
 
 export type MesProductRow = {
-  plantId: string;
-  plantName?: string;
-  workCenterCode: string;
-  workCenterName?: string;
   mitemCode: string;
   mitemName?: string;
+
+  moCode: string;
+
   outputQty: number;
   okQty: number;
   ngQty: number;
+
   ngRatePct: number;
-  poCount: number;
-  moList: string[];
+
+  poCount?: number;
+
+  moList?: string[];
+
   latestReportTime?: string;
 };
 
@@ -143,6 +148,85 @@ export type MesRiskLevel = "high" | "medium" | "low";
 export type MesWorkCenterRow = MesWorkCenterSourceRow & {
   risk: MesRiskLevel;
   products?: MesProductRow[];
+};
+
+// =============================
+// QUALITY ELT VIEW MODEL
+// =============================
+
+export type QualityProductRow = {
+  entityType: "WORK_CENTER_PRODUCT";
+  recordStatus: "ACTIVE";
+
+  rawEvidenceSk: string;
+  sqlDefinitionSk: string;
+  sqlChecksumSha256: string;
+  checksumSha256: string;
+
+  mitemCode: string;
+  mitemName?: string;
+
+  moCode: string;
+  processCode?: string;
+  processName?: string;
+
+  okQty: number;
+  ngQty: number;
+  outputQty: number;
+
+  qualityRatePct: number;
+  ngRatePct: number;
+
+  poCount: number;
+  moList: string[];
+  latestReportTime?: string;
+};
+
+export type QualityWorkCenterRow = {
+  pk: string;
+  sk: string;
+
+  tenant_id: string;
+  agent: "control_tower";
+  entity_type: "WORK_CENTER_RISK";
+  record_status: "ACTIVE";
+
+  plant: string;
+  plant_name?: string;
+
+  work_center_code: string;
+  work_center_name?: string;
+
+  report_count: number;
+  ok_qty: number;
+  ng_qty: number;
+  total_output_qty: number;
+
+  quality_rate_pct: number;
+  ng_rate_pct: number;
+
+  latest_report_time?: string;
+
+  products: QualityProductRow[];
+  po_list: string[];
+
+  source: "RAW_EVIDENCE";
+  source_type: "FACT_QUALITY_PO_LEVEL";
+
+  job_id: string;
+  last_ingested_at: string;
+
+  raw_evidence_sk: string;
+  sql_definition_sk: string;
+  sql_checksum_sha256: string;
+  checksum_sha256: string;
+};
+
+export type QualityWorkCenterResponse = {
+  domain: "quality_work_center";
+  action: "quality_work_center";
+  items: QualityWorkCenterRow[];
+  cursor?: string;
 };
 
 // =============================
@@ -402,6 +486,7 @@ export type PerformanceTraceResponse = {
 export type ControlTowerResponse =
   | MesOverviewResponse
   | MesTraceResponse
+  | QualityWorkCenterResponse
   | PerformanceOverviewResponse
   | PerformanceWorkCenterResponse
   | MoPerformanceRiskResponse
@@ -501,6 +586,11 @@ export type ControlTowerTraceParams = {
 
 export type ControlTowerAdapter = {
   getOverview: () => Promise<MesOverviewResponse>;
-
   getTrace: (params: ControlTowerTraceParams) => Promise<MesTraceResponse>;
+
+  // NEW OPTIONAL EXTENSION (IMPORTANT)
+  getQualityWorkCenters?: (params: {
+    plant?: string;
+    limit?: number;
+  }) => Promise<QualityWorkCenterResponse>;
 };

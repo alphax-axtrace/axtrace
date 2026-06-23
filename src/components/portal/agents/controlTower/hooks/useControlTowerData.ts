@@ -26,10 +26,13 @@ export function useControlTowerData({
   const [error, setError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null);
 
-  const fetchOverview = useCallback(async () => {
+  const fetchControlTowerData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
+
+      const action =
+        domain === "quality_work_center" ? "quality_work_center" : "overview";
 
       const res = await fetch("/api/control-tower/run", {
         method: "POST",
@@ -39,7 +42,13 @@ export function useControlTowerData({
         body: JSON.stringify({
           tenantId,
           domain,
-          action: "overview",
+          action,
+          filters:
+            domain === "quality_work_center"
+              ? {
+                  limit: 1000,
+                }
+              : undefined,
         }),
       });
 
@@ -63,14 +72,14 @@ export function useControlTowerData({
   }, [tenantId, domain]);
 
   useEffect(() => {
-    fetchOverview();
-  }, [fetchOverview]);
+    fetchControlTowerData();
+  }, [fetchControlTowerData]);
 
   return {
     data,
     loading,
     error,
     lastRefreshed,
-    refresh: fetchOverview,
+    refresh: fetchControlTowerData,
   };
 }

@@ -1,7 +1,4 @@
-import type {
-  ControlTowerDomain,
-  ControlTowerTenantConfig,
-} from "./types";
+import type { ControlTowerDomain, ControlTowerTenantConfig } from "./types";
 
 export const CONTROL_TOWER_TENANT_CONFIG: Record<
   string,
@@ -12,25 +9,28 @@ export const CONTROL_TOWER_TENANT_CONFIG: Record<
       tenantId: "armstrong",
       domain: "mes",
 
-      // MVP2 CRU Primary
       adapter: "control_tower_cru",
 
-      // Emergency rollback path
       fallbackAdapter: "mes_json_snapshot",
 
-      snapshotPath:
-        "/data/armstrong/mes_control_tower",
+      snapshotPath: "/data/armstrong/mes_control_tower",
+    },
+
+    // NEW: quality domain
+    quality_work_center: {
+      tenantId: "armstrong",
+      domain: "quality_work_center",
+
+      adapter: "control_tower_quality_cru",
+
+      fallbackAdapter: "control_tower_cru",
     },
   },
 };
 
 export function getControlTowerTenantConfig(
   tenantId: string,
-  domain: ControlTowerDomain
+  domain: ControlTowerDomain,
 ): ControlTowerTenantConfig | null {
-  return (
-    CONTROL_TOWER_TENANT_CONFIG[
-      tenantId
-    ]?.[domain] ?? null
-  );
+  return CONTROL_TOWER_TENANT_CONFIG[tenantId]?.[domain] ?? null;
 }
