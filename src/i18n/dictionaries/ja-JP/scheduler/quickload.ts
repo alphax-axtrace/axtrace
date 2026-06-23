@@ -75,6 +75,39 @@ const quickload = {
   responseNoResponse: "未応答",
   payRateFilter: "時給",
   payRateAll: "すべての時給",
+
+  bulkSelect: "選択",
+  bulkCancelSelect: "キャンセル",
+  bulkSelectionMode: "選択モード",
+  bulkSelectedCount: "選択中",
+  bulkSelectAllVisible: "表示中をすべて選択",
+  bulkClearSelection: "選択解除",
+
+  bulkActions: "一括操作",
+  bulkEdit: "編集",
+  bulkMove: "移動",
+  bulkDelete: "削除",
+  bulkConfirm: "確定",
+  bulkNotConfirmed: "未確定",
+
+  bulkSelectedShifts: "シフト",
+  bulkSelectedHours: "時間",
+  bulkSelectedCost: "人件費",
+
+  bulkDeleteTitle: "選択したシフトを削除",
+  bulkDeleteMessage: "選択したシフトを削除しますか？",
+  bulkDeleteConfirm: "選択したシフトを削除",
+
+  bulkEditTitle: "選択したシフトを編集",
+  bulkEditFields: "更新する項目",
+  bulkEditPayRate: "時給",
+  bulkEditRemarks: "備考",
+  bulkEditConfirmationStatus: "確定状況",
+  bulkEditApply: "変更を適用",
+
+  bulkResultSuccess: "一括操作が完了しました",
+  bulkResultPartial: "一括操作が一部完了しました",
+  bulkResultFailed: "一括操作に失敗しました",
 };
 
 export default quickload;

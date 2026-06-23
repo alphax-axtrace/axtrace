@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { CheckSquare, Square } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { QuickLoadShift, QuickLoadWorkerMonthRow } from "./types";
 import { getQuickLoadShiftColorConfig } from "./quickLoadShiftColorConfig";
@@ -15,6 +16,15 @@ type WorkerMonthViewProps = {
   year: number;
   month: number;
   rows: QuickLoadWorkerMonthRow[];
+
+  selectionMode?: boolean;
+  selectedShiftIds?: string[];
+  onToggleShiftSelection?: (input: {
+    shift: QuickLoadShift;
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;
 };
 
 type MonthShift = {
@@ -176,6 +186,9 @@ export function WorkerMonthView({
   year,
   month,
   rows,
+  selectionMode = false,
+  selectedShiftIds = [],
+  onToggleShiftSelection,
 }: WorkerMonthViewProps) {
   const { t } = useI18n();
   const todayIsoDate = getTodayIsoDate();
@@ -295,6 +308,31 @@ export function WorkerMonthView({
                 return (
                   <div
                     key={shift.id}
+                    role={selectionMode ? "button" : undefined}
+                    tabIndex={selectionMode ? 0 : undefined}
+                    onClick={() => {
+                      if (!selectionMode) return;
+
+                      onToggleShiftSelection?.({
+                        shift,
+                        workerId: worker.id,
+                        workerName: worker.name,
+                        date: day.date,
+                      });
+                    }}
+                    onKeyDown={(event) => {
+                      if (!selectionMode) return;
+
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onToggleShiftSelection?.({
+                          shift,
+                          workerId: worker.id,
+                          workerName: worker.name,
+                          date: day.date,
+                        });
+                      }
+                    }}
                     title={[
                       shift.workerName,
                       shift.outletName,
@@ -304,7 +342,11 @@ export function WorkerMonthView({
                       .filter(Boolean)
                       .join(" · ")}
                     className={[
-                      "min-h-[62px] rounded px-1.5 py-1 text-[10px] leading-[1.18] shadow-sm",
+                      "relative min-h-[62px] rounded px-1.5 py-1 text-[10px] leading-[1.18] shadow-sm",
+                      selectionMode ? "cursor-pointer pl-6" : "",
+                      selectedShiftIds.includes(shift.id)
+                        ? "ring-2 ring-blue-500"
+                        : "",
                       isNotConfirmed ? "border-2 border-dashed" : "border",
                     ].join(" ")}
                     style={{
@@ -315,6 +357,16 @@ export function WorkerMonthView({
                       color: isNotConfirmed ? shiftColor.bg : shiftColor.text,
                     }}
                   >
+                    {selectionMode ? (
+                      <span className="absolute left-1 top-1 inline-flex h-4 w-4 items-center justify-center rounded bg-white/90 text-blue-600 shadow-sm">
+                        {selectedShiftIds.includes(shift.id) ? (
+                          <CheckSquare size={13} />
+                        ) : (
+                          <Square size={13} />
+                        )}
+                      </span>
+                    ) : null}
+
                     <div className="truncate font-bold">
                       {formatTimeLabel(shift.start)} -{" "}
                       {formatTimeLabel(shift.end)} ·{" "}

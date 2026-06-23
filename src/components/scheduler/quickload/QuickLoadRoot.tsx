@@ -114,6 +114,7 @@ import {
 import type {
   QuickLoadFilters,
   QuickLoadShift,
+  QuickLoadSelectedShift,
   QuickLoadWorkerWeekRow,
 } from "./types";
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
@@ -334,6 +335,9 @@ function unknownRowsToBoardRows(rows: unknown[]): SchedulerBoardRow[] {
   return toBoardRows(rows.filter(isSchedulerBoardRow));
 }
 
+const bulkToolbarButtonClass =
+  "inline-flex items-center rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
+
 export function QuickLoadRoot({
   schedulerState,
   tenantId,
@@ -468,6 +472,10 @@ export function QuickLoadRoot({
   const [quickCreateSaving, setQuickCreateSaving] = useState(false);
   const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
   const [editingShift, setEditingShift] = useState<QuickLoadShift | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedShifts, setSelectedShifts] = useState<
+    QuickLoadSelectedShift[]
+  >([]);
 
   const [cutShift, setCutShift] = useState<{
     shift: QuickLoadShift;
@@ -559,6 +567,42 @@ export function QuickLoadRoot({
 
     setQuickCreateOpen(true);
   };
+
+  const selectedShiftIds = useMemo(() => {
+    return selectedShifts.map((item) => item.shift.id);
+  }, [selectedShifts]);
+
+  const toggleSelectionMode = useCallback(() => {
+    setSelectionMode((current) => {
+      const next = !current;
+
+      if (!next) {
+        setSelectedShifts([]);
+      }
+
+      return next;
+    });
+  }, []);
+
+  const handleToggleShiftSelection = useCallback(
+    (input: QuickLoadSelectedShift) => {
+      setSelectedShifts((current) => {
+        const exists = current.some((item) => item.shift.id === input.shift.id);
+
+        if (exists) {
+          return current.filter((item) => item.shift.id !== input.shift.id);
+        }
+
+        return [...current, input];
+      });
+    },
+    [],
+  );
+
+  const clearSelection = useCallback(() => {
+    setSelectedShifts([]);
+    setSelectionMode(false);
+  }, []);
 
   const refreshWorkerDateProjection = useCallback(
     async (input: {
@@ -655,6 +699,59 @@ export function QuickLoadRoot({
     },
     [tenantId],
   );
+  const refreshSelectedWorkerDates = useCallback(
+    async (items: QuickLoadSelectedShift[]): Promise<void> => {
+      const keys = Array.from(
+        new Map(
+          items.map((item) => [
+            `${item.workerId}#${item.date}`,
+            {
+              workerId: item.workerId,
+              date: item.date,
+            },
+          ]),
+        ).values(),
+      );
+
+      await Promise.all(
+        keys.map((item) =>
+          refreshWorkerDateProjection({
+            workerId: item.workerId,
+            date: item.date,
+            patchAvailability: false,
+          }),
+        ),
+      );
+    },
+    [refreshWorkerDateProjection],
+  );
+
+  const handleBulkConfirmationStatus = useCallback(
+    async (confirmationStatus: "CONFIRMED" | "NOT_CONFIRMED") => {
+      if (!onUpdateConfirmationStatus || selectedShifts.length === 0) {
+        return;
+      }
+
+      const items = selectedShifts;
+
+      await Promise.all(
+        items.map((item) =>
+          onUpdateConfirmationStatus({
+            shift: item.shift,
+            workerId: item.workerId,
+            date: item.date,
+            confirmation_status: confirmationStatus,
+          }),
+        ),
+      );
+
+      await refreshSelectedWorkerDates(items);
+
+      setSelectedShifts([]);
+      setSelectionMode(false);
+    },
+    [onUpdateConfirmationStatus, refreshSelectedWorkerDates, selectedShifts],
+  );
 
   const patchRuntimeWorkerDateRows = useCallback(
     (input: { workerId: string; date: string; rows: SchedulerBoardRow[] }) => {
@@ -749,6 +846,33 @@ export function QuickLoadRoot({
       console.error("[QuickLoadRoot] runtime quick delete crashed", error);
     }
   };
+
+  const handleBulkDelete = useCallback(async () => {
+    if (selectedShifts.length === 0) {
+      return;
+    }
+
+    await Promise.all(
+      selectedShifts.map(async (item) => {
+        const shift = item.shift;
+
+        await handleQuickDelete({
+          shiftId: shift.id,
+          pk: shift.pk,
+          sk: shift.sk,
+          source_pk: shift.source_pk,
+          source_sk: shift.source_sk,
+          workerId: item.workerId,
+          workerName: item.workerName,
+          date: item.date,
+        });
+      }),
+    );
+
+    setSelectedShifts([]);
+    setSelectionMode(false);
+  }, [selectedShifts, handleQuickDelete]);
+
   const handlePasteShift = async (input: {
     workerId: string;
     workerName: string;
@@ -1278,6 +1402,50 @@ export function QuickLoadRoot({
   const hasWorkers = quickLoadState.workers.length > 0;
   const isMonthMode = filters.periodMode === "month";
 
+  const visibleSelectableShifts = useMemo<QuickLoadSelectedShift[]>(() => {
+    const sourceRows = isMonthMode ? workerMonthRows : visibleWorkerWeekRows;
+
+    return sourceRows.flatMap((row) =>
+      row.days.flatMap((day) =>
+        day.shifts.map((shift) => ({
+          shift,
+          workerId: row.worker.id,
+          workerName: row.worker.name,
+          date: day.date,
+        })),
+      ),
+    );
+  }, [isMonthMode, workerMonthRows, visibleWorkerWeekRows]);
+
+  const selectedSummary = useMemo(() => {
+    const totalHours = selectedShifts.reduce(
+      (sum, item) => sum + item.shift.durationHours,
+      0,
+    );
+
+    const totalCost = selectedShifts.reduce((sum, item) => {
+      if (
+        item.shift.isOff ||
+        typeof item.shift.payRate !== "number" ||
+        !Number.isFinite(item.shift.payRate)
+      ) {
+        return sum;
+      }
+
+      return sum + item.shift.durationHours * item.shift.payRate;
+    }, 0);
+
+    return {
+      totalHours: Math.round(totalHours * 100) / 100,
+      totalCost: Math.round(totalCost * 100) / 100,
+    };
+  }, [selectedShifts]);
+
+  const selectAllVisible = useCallback(() => {
+    setSelectedShifts(visibleSelectableShifts);
+    setSelectionMode(true);
+  }, [visibleSelectableShifts]);
+
   const quickCreateWorkerOptions = useMemo<
     SchedulerQuickAddWorkerOption[]
   >(() => {
@@ -1597,6 +1765,83 @@ export function QuickLoadRoot({
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleSelectionMode}
+              className={bulkToolbarButtonClass}
+            >
+              {selectionMode
+                ? t("scheduler.quickload.bulkCancelSelect")
+                : t("scheduler.quickload.bulkSelect")}
+            </button>
+
+            {selectionMode ? (
+              <span className="font-semibold text-slate-600 dark:text-slate-300">
+                {selectedShifts.length}{" "}
+                {t("scheduler.quickload.bulkSelectedCount")} ·{" "}
+                {selectedSummary.totalHours}h · $
+                {selectedSummary.totalCost.toFixed(2)}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            {selectionMode && selectedShifts.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleBulkConfirmationStatus("CONFIRMED");
+                  }}
+                  className={bulkToolbarButtonClass}
+                >
+                  {t("scheduler.quickload.bulkConfirm")}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleBulkConfirmationStatus("NOT_CONFIRMED");
+                  }}
+                  className={bulkToolbarButtonClass}
+                >
+                  {t("scheduler.quickload.bulkNotConfirmed")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleBulkDelete();
+                  }}
+                  className={bulkToolbarButtonClass}
+                >
+                  {t("scheduler.quickload.bulkDelete")}
+                </button>
+              </>
+            ) : null}
+            {selectionMode ? (
+              <button
+                type="button"
+                onClick={selectAllVisible}
+                disabled={visibleSelectableShifts.length === 0}
+                className={bulkToolbarButtonClass}
+              >
+                {t("scheduler.quickload.bulkSelectAllVisible")}
+              </button>
+            ) : null}
+
+            {selectionMode && selectedShifts.length > 0 ? (
+              <button
+                type="button"
+                onClick={clearSelection}
+                className={bulkToolbarButtonClass}
+              >
+                {t("scheduler.quickload.bulkClearSelection")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
         {isLoading ? (
           <div className="p-4">
             <div className="relative h-1 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -1705,12 +1950,14 @@ export function QuickLoadRoot({
                     {t("scheduler.quickload.loadingMonth")}
                   </div>
                 ) : null}
-
                 <WorkerMonthView
                   tenantId={tenantId}
                   year={filters.year}
                   month={filters.month}
                   rows={workerMonthRows}
+                  selectionMode={selectionMode}
+                  selectedShiftIds={selectedShiftIds}
+                  onToggleShiftSelection={handleToggleShiftSelection}
                 />
               </div>
             ) : (
@@ -1735,6 +1982,9 @@ export function QuickLoadRoot({
                 copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
                 onSendWorkerWhatsapp={handleSendWorkerWhatsappClick}
                 sendingWhatsappWorkerId={sendingWhatsappWorkerId}
+                selectionMode={selectionMode}
+                selectedShiftIds={selectedShiftIds}
+                onToggleShiftSelection={handleToggleShiftSelection}
               />
             )}
           </>

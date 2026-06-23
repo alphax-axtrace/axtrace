@@ -75,6 +75,39 @@ const quickload = {
   responseNoResponse: "ไม่ตอบกลับ",
   payRateFilter: "อัตราค่าจ้าง",
   payRateAll: "อัตราค่าจ้างทั้งหมด",
+
+  bulkSelect: "เลือก",
+  bulkCancelSelect: "ยกเลิก",
+  bulkSelectionMode: "โหมดเลือก",
+  bulkSelectedCount: "ที่เลือก",
+  bulkSelectAllVisible: "เลือกทั้งหมดที่แสดง",
+  bulkClearSelection: "ล้างการเลือก",
+
+  bulkActions: "การดำเนินการแบบกลุ่ม",
+  bulkEdit: "แก้ไข",
+  bulkMove: "ย้าย",
+  bulkDelete: "ลบ",
+  bulkConfirm: "ยืนยัน",
+  bulkNotConfirmed: "ยังไม่ยืนยัน",
+
+  bulkSelectedShifts: "กะ",
+  bulkSelectedHours: "ชั่วโมง",
+  bulkSelectedCost: "ต้นทุนแรงงาน",
+
+  bulkDeleteTitle: "ลบกะที่เลือก",
+  bulkDeleteMessage: "คุณต้องการลบกะที่เลือกหรือไม่?",
+  bulkDeleteConfirm: "ลบกะที่เลือก",
+
+  bulkEditTitle: "แก้ไขกะที่เลือก",
+  bulkEditFields: "ฟิลด์ที่ต้องการอัปเดต",
+  bulkEditPayRate: "อัตราค่าจ้าง",
+  bulkEditRemarks: "หมายเหตุ",
+  bulkEditConfirmationStatus: "สถานะการยืนยัน",
+  bulkEditApply: "บันทึกการเปลี่ยนแปลง",
+
+  bulkResultSuccess: "ดำเนินการแบบกลุ่มสำเร็จ",
+  bulkResultPartial: "ดำเนินการแบบกลุ่มสำเร็จบางส่วน",
+  bulkResultFailed: "ดำเนินการแบบกลุ่มไม่สำเร็จ",
 };
 
 export default quickload;

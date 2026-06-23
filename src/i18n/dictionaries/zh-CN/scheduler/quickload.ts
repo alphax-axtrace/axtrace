@@ -75,6 +75,39 @@ const quickload = {
   responseNoResponse: "未回复",
   payRateFilter: "时薪",
   payRateAll: "所有时薪",
+
+  bulkSelect: "选择",
+  bulkCancelSelect: "取消",
+  bulkSelectionMode: "选择模式",
+  bulkSelectedCount: "已选择",
+  bulkSelectAllVisible: "选择当前显示全部",
+  bulkClearSelection: "清除选择",
+
+  bulkActions: "批量操作",
+  bulkEdit: "编辑",
+  bulkMove: "移动",
+  bulkDelete: "删除",
+  bulkConfirm: "确认",
+  bulkNotConfirmed: "未确认",
+
+  bulkSelectedShifts: "班次",
+  bulkSelectedHours: "工时",
+  bulkSelectedCost: "人工成本",
+
+  bulkDeleteTitle: "删除已选班次",
+  bulkDeleteMessage: "确定要删除已选择的班次吗？",
+  bulkDeleteConfirm: "删除已选班次",
+
+  bulkEditTitle: "编辑已选班次",
+  bulkEditFields: "需要更新的字段",
+  bulkEditPayRate: "时薪",
+  bulkEditRemarks: "备注",
+  bulkEditConfirmationStatus: "确认状态",
+  bulkEditApply: "应用更改",
+
+  bulkResultSuccess: "批量操作完成",
+  bulkResultPartial: "批量操作部分完成",
+  bulkResultFailed: "批量操作失败",
 };
 
 export default quickload;

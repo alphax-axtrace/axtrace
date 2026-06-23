@@ -75,6 +75,39 @@ const quickload = {
   responseNoResponse: "Tiada Respons",
   payRateFilter: "Kadar Gaji",
   payRateAll: "Semua Kadar Gaji",
+
+  bulkSelect: "Pilih",
+  bulkCancelSelect: "Batal",
+  bulkSelectionMode: "Mod Pilihan",
+  bulkSelectedCount: "Dipilih",
+  bulkSelectAllVisible: "Pilih Semua Yang Dipaparkan",
+  bulkClearSelection: "Kosongkan Pilihan",
+
+  bulkActions: "Tindakan Pukal",
+  bulkEdit: "Edit",
+  bulkMove: "Pindah",
+  bulkDelete: "Padam",
+  bulkConfirm: "Sahkan",
+  bulkNotConfirmed: "Belum Disahkan",
+
+  bulkSelectedShifts: "Syif",
+  bulkSelectedHours: "Jam",
+  bulkSelectedCost: "Kos Buruh",
+
+  bulkDeleteTitle: "Padam Syif Yang Dipilih",
+  bulkDeleteMessage: "Adakah anda pasti mahu memadam syif yang dipilih?",
+  bulkDeleteConfirm: "Padam Syif Dipilih",
+
+  bulkEditTitle: "Edit Syif Yang Dipilih",
+  bulkEditFields: "Medan Untuk Dikemaskini",
+  bulkEditPayRate: "Kadar Gaji",
+  bulkEditRemarks: "Catatan",
+  bulkEditConfirmationStatus: "Status Pengesahan",
+  bulkEditApply: "Simpan Perubahan",
+
+  bulkResultSuccess: "Tindakan pukal berjaya diselesaikan",
+  bulkResultPartial: "Tindakan pukal selesai sebahagian",
+  bulkResultFailed: "Tindakan pukal gagal",
 };
 
 export default quickload;

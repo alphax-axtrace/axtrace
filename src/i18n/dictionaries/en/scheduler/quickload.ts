@@ -76,6 +76,39 @@ const quickload = {
 
   payRateFilter: "Pay Rate",
   payRateAll: "All Pay Rates",
+
+  bulkSelect: "Select",
+  bulkCancelSelect: "Cancel",
+  bulkSelectionMode: "Selection Mode",
+  bulkSelectedCount: "Selected",
+  bulkSelectAllVisible: "Select All Visible",
+  bulkClearSelection: "Clear Selection",
+
+  bulkActions: "Bulk Actions",
+  bulkEdit: "Edit",
+  bulkMove: "Move",
+  bulkDelete: "Delete",
+  bulkConfirm: "Confirm",
+  bulkNotConfirmed: "Not Confirmed",
+
+  bulkSelectedShifts: "Shifts",
+  bulkSelectedHours: "Hours",
+  bulkSelectedCost: "Labour Cost",
+
+  bulkDeleteTitle: "Delete Selected Shifts",
+  bulkDeleteMessage: "Are you sure you want to delete the selected shifts?",
+  bulkDeleteConfirm: "Delete Selected",
+
+  bulkEditTitle: "Edit Selected Shifts",
+  bulkEditFields: "Fields To Update",
+  bulkEditPayRate: "Pay Rate",
+  bulkEditRemarks: "Remarks",
+  bulkEditConfirmationStatus: "Confirmation Status",
+  bulkEditApply: "Apply Changes",
+
+  bulkResultSuccess: "Bulk action completed",
+  bulkResultPartial: "Bulk action partially completed",
+  bulkResultFailed: "Bulk action failed",
 };
 
 export default quickload;
