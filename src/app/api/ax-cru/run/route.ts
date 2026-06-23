@@ -90,7 +90,8 @@ function isSchedulerRuntimeRead(body: AxCruRunInput): boolean {
   return (
     body.agent === "scheduler" &&
     body.entity === "runtime_assignment" &&
-    (body.action === "list_by_worker_date" || body.action === "read_range")
+    (body.action === "list_by_worker_date" ||
+      body.action === "list_by_date_range")
   );
 }
 function isSchedulerProjectionRead(body: AxCruRunInput): boolean {
