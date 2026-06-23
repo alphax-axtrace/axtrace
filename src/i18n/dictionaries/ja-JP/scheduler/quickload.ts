@@ -100,10 +100,22 @@ const quickload = {
 
   bulkEditTitle: "選択したシフトを編集",
   bulkEditFields: "更新する項目",
+  bulkEditCategory: "Position",
+  bulkEditAssignee: "Assignee",
+  bulkEditLocation: "Location",
+  bulkEditStartTime: "Start Time",
+  bulkEditEndTime: "End Time",
+  bulkEditWorkerSearch: "Search worker...",
+  bulkEditOutletSearch: "Search outlet...",
+  bulkEditKeep: "Keep Existing",
   bulkEditPayRate: "時給",
   bulkEditRemarks: "備考",
+  bulkClearRemarks: "備考をクリア",
+  bulkClearPayRate: "時給をクリア",
   bulkEditConfirmationStatus: "確定状況",
   bulkEditApply: "変更を適用",
+  bulkEditShiftRequired:
+    "シフトの場合は、勤務地・開始時刻・終了時刻を選択してください。",
 
   bulkResultSuccess: "一括操作が完了しました",
   bulkResultPartial: "一括操作が一部完了しました",

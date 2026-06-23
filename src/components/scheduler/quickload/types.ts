@@ -69,6 +69,69 @@ export type QuickLoadShift = {
   isClosed: boolean;
 };
 
+export type QuickLoadSelectionMode = "none" | "select";
+
+export type QuickLoadBulkAction =
+  | "confirm"
+  | "not_confirmed"
+  | "delete"
+  | "move"
+  | "edit";
+
+export type QuickLoadSelectedShift = {
+  shift: QuickLoadShift;
+  workerId: string;
+  workerName: string;
+  date: string;
+};
+
+export type QuickLoadBulkEditPatch = {
+  confirmation_status?: "CONFIRMED" | "NOT_CONFIRMED";
+  remarks?: string;
+  payRate?: number;
+  clearPayRate?: boolean;
+};
+export type QuickLoadBulkEditConfirmationStatus =
+  | "KEEP"
+  | "CONFIRMED"
+  | "NOT_CONFIRMED";
+
+export type QuickLoadBulkEditDraft = {
+  updateCategory: boolean;
+  category: "SHIFT" | "STANDBY" | "SCHOOL" | "OFF" | "DISCIPLINE_ISSUE";
+
+  updateWorker: boolean;
+  workerId: string;
+  workerName: string;
+
+  updateOutlet: boolean;
+  outletId: string;
+  outletName: string;
+
+  updateStartTime: boolean;
+  startTime: string;
+
+  updateEndTime: boolean;
+  endTime: string;
+
+  updateRemarks: boolean;
+  remarks: string;
+  clearRemarks: boolean;
+
+  updatePayRate: boolean;
+  payRate: string;
+  clearPayRate: boolean;
+
+  updateConfirmationStatus: boolean;
+  confirmationStatus: QuickLoadBulkEditConfirmationStatus;
+};
+
+export type QuickLoadBulkOperationResult = {
+  shiftId: string;
+  ok: boolean;
+  reason?: string;
+};
+
 export type QuickLoadWorkerDay = {
   date: string;
   shifts: QuickLoadShift[];

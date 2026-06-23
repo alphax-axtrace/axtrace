@@ -100,10 +100,22 @@ const quickload = {
 
   bulkEditTitle: "แก้ไขกะที่เลือก",
   bulkEditFields: "ฟิลด์ที่ต้องการอัปเดต",
+  bulkEditCategory: "ตำแหน่ง",
+  bulkEditAssignee: "ผู้รับผิดชอบ",
+  bulkEditLocation: "สถานที่",
+  bulkEditStartTime: "เวลาเริ่ม",
+  bulkEditEndTime: "เวลาสิ้นสุด",
+  bulkEditWorkerSearch: "ค้นหาพนักงาน...",
+  bulkEditOutletSearch: "ค้นหาสาขา...",
+  bulkEditKeep: "คงค่าเดิม",
   bulkEditPayRate: "อัตราค่าจ้าง",
   bulkEditRemarks: "หมายเหตุ",
+  bulkClearRemarks: "ล้างหมายเหตุ",
+  bulkClearPayRate: "ล้างอัตราค่าจ้าง",
   bulkEditConfirmationStatus: "สถานะการยืนยัน",
   bulkEditApply: "บันทึกการเปลี่ยนแปลง",
+  bulkEditShiftRequired:
+    "สำหรับกะงาน กรุณาเลือกสถานที่ เวลาเริ่ม และเวลาสิ้นสุด",
 
   bulkResultSuccess: "ดำเนินการแบบกลุ่มสำเร็จ",
   bulkResultPartial: "ดำเนินการแบบกลุ่มสำเร็จบางส่วน",

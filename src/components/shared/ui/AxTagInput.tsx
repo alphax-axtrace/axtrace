@@ -222,8 +222,8 @@ export function AxTagInput({
         <div
           className={[
             dropdownPlacement === "top"
-              ? "absolute left-0 right-0 bottom-full z-[80] mb-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
-              : "absolute left-0 right-0 top-full z-[80] mt-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900",
+              ? "absolute left-0 right-0 bottom-full z-[999] mb-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
+              : "absolute left-0 right-0 top-full z-[999] mt-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900",
             dropdownClassName,
           ].join(" ")}
         >

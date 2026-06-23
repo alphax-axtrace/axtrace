@@ -86,6 +86,7 @@ const quickload = {
 
   bulkActions: "Bulk Actions",
   bulkEdit: "Edit",
+
   bulkMove: "Move",
   bulkDelete: "Delete",
   bulkConfirm: "Confirm",
@@ -101,10 +102,21 @@ const quickload = {
 
   bulkEditTitle: "Edit Selected Shifts",
   bulkEditFields: "Fields To Update",
+  bulkEditCategory: "Position",
+  bulkEditAssignee: "Assignee",
+  bulkEditLocation: "Location",
+  bulkEditStartTime: "Start Time",
+  bulkEditEndTime: "End Time",
+  bulkEditWorkerSearch: "Search worker...",
+  bulkEditOutletSearch: "Search outlet...",
+  bulkEditKeep: "Keep Existing",
   bulkEditPayRate: "Pay Rate",
   bulkEditRemarks: "Remarks",
+  bulkClearRemarks: "Clear Remarks",
+  bulkClearPayRate: "Clear Pay Rate",
   bulkEditConfirmationStatus: "Confirmation Status",
   bulkEditApply: "Apply Changes",
+  bulkEditShiftRequired: "For Shift, select location, start time and end time.",
 
   bulkResultSuccess: "Bulk action completed",
   bulkResultPartial: "Bulk action partially completed",

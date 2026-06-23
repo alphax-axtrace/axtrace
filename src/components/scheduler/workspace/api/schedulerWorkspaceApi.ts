@@ -481,6 +481,8 @@ export async function updateRuntimeAssignment(input: {
   pay_rate?: number;
   pay_rate_source?: "MDM" | "MANUAL";
   clear_pay_rate?: boolean;
+  category?: string;
+  status?: string;
 }): Promise<RuntimeUpdateAssignmentResponse> {
   const isLocalhost =
     typeof window !== "undefined" &&
@@ -518,6 +520,8 @@ export async function updateRuntimeAssignment(input: {
         pay_rate: input.pay_rate,
         pay_rate_source: input.pay_rate_source,
         clear_pay_rate: input.clear_pay_rate,
+        category: input.category,
+        status: input.status,
       },
     }),
   });

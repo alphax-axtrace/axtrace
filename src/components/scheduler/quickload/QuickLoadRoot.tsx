@@ -84,6 +84,7 @@ import {
 import { QuickLoadToolbar } from "./QuickLoadToolbar";
 import { WorkerWeekView } from "./WorkerWeekView";
 import { WorkerMonthView } from "./WorkerMonthView";
+import { SchedulerBulkEditModal } from "./SchedulerBulkEditModal";
 import SchedulerQuickAddModal, {
   type QuickAddDraft,
   type SchedulerQuickAddWorkerOption,
@@ -112,6 +113,7 @@ import {
   normalizeToSchedulerWeekStart,
 } from "./quickLoadDateUtils";
 import type {
+  QuickLoadBulkEditDraft,
   QuickLoadFilters,
   QuickLoadShift,
   QuickLoadSelectedShift,
@@ -134,6 +136,7 @@ import { buildAvailabilityCommunicationText } from "@/components/scheduler/share
 import { buildWorkerWeekNotifySummary } from "../workspace/utils/notifyHelper";
 import { getQuickLoadPayRateOptions } from "./quickLoadPayRateConfig";
 import { getQuickLoadRemarkOptions } from "./quickLoadRemarksConfig";
+import { getQuickAddCategoryConfig } from "@/components/scheduler/ui/quickAdd/categoryConfig";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -476,6 +479,37 @@ export function QuickLoadRoot({
   const [selectedShifts, setSelectedShifts] = useState<
     QuickLoadSelectedShift[]
   >([]);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+
+  const [bulkEditDraft, setBulkEditDraft] = useState<QuickLoadBulkEditDraft>({
+    updateCategory: false,
+    category: "SHIFT",
+
+    updateWorker: false,
+    workerId: "",
+    workerName: "",
+
+    updateOutlet: false,
+    outletId: "",
+    outletName: "",
+
+    updateStartTime: false,
+    startTime: "",
+
+    updateEndTime: false,
+    endTime: "",
+
+    updateRemarks: false,
+    remarks: "",
+    clearRemarks: false,
+
+    updatePayRate: false,
+    payRate: "",
+    clearPayRate: false,
+
+    updateConfirmationStatus: false,
+    confirmationStatus: "KEEP",
+  });
 
   const [cutShift, setCutShift] = useState<{
     shift: QuickLoadShift;
@@ -846,8 +880,7 @@ export function QuickLoadRoot({
       console.error("[QuickLoadRoot] runtime quick delete crashed", error);
     }
   };
-
-  const handleBulkDelete = useCallback(async () => {
+  const handleBulkDelete = async () => {
     if (selectedShifts.length === 0) {
       return;
     }
@@ -871,7 +904,231 @@ export function QuickLoadRoot({
 
     setSelectedShifts([]);
     setSelectionMode(false);
-  }, [selectedShifts, handleQuickDelete]);
+  };
+  const resetBulkEditDraft = useCallback(() => {
+    setBulkEditDraft({
+      updateCategory: false,
+      category: "SHIFT",
+
+      updateWorker: false,
+      workerId: "",
+      workerName: "",
+
+      updateOutlet: false,
+      outletId: "",
+      outletName: "",
+
+      updateStartTime: false,
+      startTime: "",
+
+      updateEndTime: false,
+      endTime: "",
+
+      updateRemarks: false,
+      remarks: "",
+      clearRemarks: false,
+
+      updatePayRate: false,
+      payRate: "",
+      clearPayRate: false,
+
+      updateConfirmationStatus: false,
+      confirmationStatus: "KEEP",
+    });
+  }, []);
+
+  const handleBulkEditApply = useCallback(async () => {
+    if (selectedShifts.length === 0) {
+      return;
+    }
+
+    const payRateValue = Number(bulkEditDraft.payRate);
+
+    await Promise.all(
+      selectedShifts.map(async (item) => {
+        const shift = item.shift;
+
+        const pk = shift.pk || shift.source_pk || "";
+        const sk = shift.sk || shift.source_sk || "";
+
+        if (!pk || !sk) {
+          return;
+        }
+
+        const nextWorkerId = bulkEditDraft.updateWorker
+          ? bulkEditDraft.workerId
+          : item.workerId;
+
+        const nextWorkerName = bulkEditDraft.updateWorker
+          ? bulkEditDraft.workerName
+          : item.workerName;
+
+        const categoryConfig = bulkEditDraft.updateCategory
+          ? getQuickAddCategoryConfig(bulkEditDraft.category)
+          : null;
+
+        const shiftRecord = shift as unknown as Record<string, unknown>;
+
+        const currentCategory = String(
+          shiftRecord["category"] ?? shift.shift ?? "",
+        ).toUpperCase();
+
+        const currentStatus = String(shiftRecord["status"] ?? "").toLowerCase();
+
+        const isOffLikeShift =
+          ["OFF", "SCHOOL", "DISCIPLINE_ISSUE"].includes(currentCategory) ||
+          ["off", "school", "discipline_issue"].includes(currentStatus);
+
+        const shouldConvertOffToShift =
+          isOffLikeShift &&
+          bulkEditDraft.updateOutlet &&
+          !!bulkEditDraft.outletId;
+
+        const isRealShiftCategory =
+          (bulkEditDraft.updateCategory &&
+            bulkEditDraft.category === "SHIFT") ||
+          shouldConvertOffToShift;
+
+        const nextStart = bulkEditDraft.updateStartTime
+          ? bulkEditDraft.startTime
+          : shift.start;
+
+        const nextEnd = bulkEditDraft.updateEndTime
+          ? bulkEditDraft.endTime
+          : shift.end;
+
+        const nextOutletId = bulkEditDraft.updateOutlet
+          ? bulkEditDraft.outletId
+          : categoryConfig
+            ? categoryConfig.locationId || shift.outletId
+            : shift.outletId;
+
+        const nextOutletName = bulkEditDraft.updateOutlet
+          ? bulkEditDraft.outletName
+          : categoryConfig
+            ? categoryConfig.locationLabel || shift.outletName
+            : shift.outletName;
+
+        await updateRuntimeAssignment({
+          tenant_id: tenantId,
+          pk,
+          sk,
+
+          worker_id: nextWorkerId,
+          worker_name: nextWorkerName,
+          worker_label: `${nextWorkerId} — ${nextWorkerName}`,
+
+          category:
+            bulkEditDraft.updateCategory || shouldConvertOffToShift
+              ? "SHIFT"
+              : undefined,
+
+          status:
+            bulkEditDraft.updateCategory || shouldConvertOffToShift
+              ? "assigned"
+              : undefined,
+
+          remarks: bulkEditDraft.clearRemarks
+            ? ""
+            : bulkEditDraft.updateRemarks
+              ? bulkEditDraft.remarks
+              : undefined,
+
+          start:
+            isRealShiftCategory || bulkEditDraft.updateStartTime
+              ? nextStart
+              : undefined,
+
+          end:
+            isRealShiftCategory || bulkEditDraft.updateEndTime
+              ? nextEnd
+              : undefined,
+          shift: (() => {
+            if (isRealShiftCategory) {
+              return `${nextStart}-${nextEnd}`;
+            }
+
+            if (bulkEditDraft.updateStartTime || bulkEditDraft.updateEndTime) {
+              return `${nextStart}-${nextEnd}`;
+            }
+
+            if (bulkEditDraft.updateCategory) {
+              return bulkEditDraft.category;
+            }
+
+            return undefined;
+          })(),
+
+          outlet_id:
+            bulkEditDraft.updateOutlet || bulkEditDraft.updateCategory
+              ? nextOutletId
+              : undefined,
+
+          outlet_name:
+            bulkEditDraft.updateOutlet || bulkEditDraft.updateCategory
+              ? nextOutletName
+              : undefined,
+
+          pay_rate:
+            bulkEditDraft.updatePayRate &&
+            !bulkEditDraft.clearPayRate &&
+            Number.isFinite(payRateValue)
+              ? payRateValue
+              : undefined,
+
+          pay_rate_source:
+            bulkEditDraft.updatePayRate && !bulkEditDraft.clearPayRate
+              ? "MANUAL"
+              : undefined,
+
+          clear_pay_rate:
+            bulkEditDraft.updatePayRate && bulkEditDraft.clearPayRate,
+        });
+
+        if (
+          bulkEditDraft.updateConfirmationStatus &&
+          bulkEditDraft.confirmationStatus !== "KEEP" &&
+          onUpdateConfirmationStatus
+        ) {
+          await onUpdateConfirmationStatus({
+            shift,
+            workerId: item.workerId,
+            date: item.date,
+            confirmation_status: bulkEditDraft.confirmationStatus,
+          });
+        }
+      }),
+    );
+
+    const refreshItems = selectedShifts.flatMap((item) => {
+      if (!bulkEditDraft.updateWorker || !bulkEditDraft.workerId) {
+        return [item];
+      }
+
+      return [
+        item,
+        {
+          ...item,
+          workerId: bulkEditDraft.workerId,
+          workerName: bulkEditDraft.workerName,
+        },
+      ];
+    });
+
+    await refreshSelectedWorkerDates(refreshItems);
+
+    setBulkEditOpen(false);
+    resetBulkEditDraft();
+    setSelectedShifts([]);
+    setSelectionMode(false);
+  }, [
+    tenantId,
+    bulkEditDraft,
+    selectedShifts,
+    onUpdateConfirmationStatus,
+    refreshSelectedWorkerDates,
+    resetBulkEditDraft,
+  ]);
 
   const handlePasteShift = async (input: {
     workerId: string;
@@ -1792,6 +2049,15 @@ export function QuickLoadRoot({
                 <button
                   type="button"
                   onClick={() => {
+                    setBulkEditOpen(true);
+                  }}
+                  className={bulkToolbarButtonClass}
+                >
+                  {t("scheduler.quickload.bulkEdit")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     void handleBulkConfirmationStatus("CONFIRMED");
                   }}
                   className={bulkToolbarButtonClass}
@@ -2208,6 +2474,24 @@ export function QuickLoadRoot({
           }}
         />
       ) : null}
+      <SchedulerBulkEditModal
+        open={bulkEditOpen}
+        saving={quickCreateSaving}
+        selectedShifts={selectedShifts}
+        draft={bulkEditDraft}
+        setDraft={setBulkEditDraft}
+        workerOptions={quickCreateWorkerOptions}
+        outletOptions={quickCreateOutletOptions}
+        startOptions={QUICK_ADD_TIME_OPTIONS}
+        endOptions={QUICK_ADD_TIME_OPTIONS}
+        payRateOptions={payRateOptions}
+        remarkOptions={remarkOptions}
+        onClose={() => {
+          setBulkEditOpen(false);
+        }}
+        onApply={handleBulkEditApply}
+      />
+
       <SchedulerSingleNotifyConfirmModal
         open={!!whatsappWorkerModal}
         submitting={!!sendingWhatsappWorkerId}
