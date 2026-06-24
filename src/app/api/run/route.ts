@@ -174,6 +174,20 @@ function buildAxTraceInjectedPrompt(body: RunReq): string {
 
   return `AxTrace ${body.message.trim()}`;
 }
+
+const ARMSTRONG_QUALITY_PROMPTS = new Set([
+  "show enterprise quality evidence review",
+  "show traceability coverage by plant",
+  "trace jo jc26001266",
+  "trace jo jc26000748",
+  "trace jo jc26001367",
+]);
+
+function isArmstrongQualityPrompt(message: string): boolean {
+  return ARMSTRONG_QUALITY_PROMPTS.has(
+    message.trim().toLowerCase(),
+  );
+}
 /* =========================================================
    Mode normalization
    ========================================================= */
@@ -518,12 +532,22 @@ export async function POST(req: Request) {
     const tenantId = auth.resolvedTenantId || "demo";
     const runtimePrompt = buildAxTraceInjectedPrompt(body);
 
+    const useArmstrongQuality =
+      body.appKey === "tracey" &&
+      isArmstrongQualityPrompt(body.message);
+
+    const effectivePrompt = useArmstrongQuality
+      ? body.message
+      : runtimePrompt;
+
     const axEnv: AxEnv = inferEnvFromRequest(req);
     const policyVersion =
       (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
     // 4) Cache decision
-    const useCache = shouldUseCache(body);
+    const useCache =
+      shouldUseCache(body) &&
+      !useArmstrongQuality;
 
     // ======================================================
     // DEMO APPS
@@ -604,7 +628,10 @@ export async function POST(req: Request) {
     // Dify config (chatbot/chatflow only)
     // ======================================================
     const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
-    const DIFY_API_KEY = process.env[app.envKey];
+
+    const DIFY_API_KEY = useArmstrongQuality
+      ? process.env.DIFY_APP_ARMSTRONG_QUALITY_KEY
+      : process.env[app.envKey];
 
     if (!DIFY_BASE_URL || !DIFY_API_KEY) {
       return NextResponse.json(
@@ -616,7 +643,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const appType = app.type as DifyAppType;
+    const appType = useArmstrongQuality
+      ? "chatflow"
+      : (app.type as DifyAppType);
 
     // ======================================================
     // CACHE GET (Dify)
@@ -668,7 +697,7 @@ export async function POST(req: Request) {
         },
         body: JSON.stringify({
           inputs: {
-            query: runtimePrompt,
+            query: effectivePrompt,
             ...(body.audience ? { audience: body.audience } : {}),
           },
           response_mode: "blocking",
@@ -737,7 +766,7 @@ export async function POST(req: Request) {
       },
       body: JSON.stringify({
         inputs: body.audience ? { audience: body.audience } : {},
-        query: runtimePrompt,
+        query: effectivePrompt,
         response_mode: "blocking",
         conversation_id: body.conversationId || "",
         user: body.userId,
