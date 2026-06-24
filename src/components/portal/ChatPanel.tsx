@@ -357,9 +357,59 @@ function buildWelcome(
 
 const markdownComponents: Components = {
   p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+
   ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>,
+
   ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>,
+
   li: ({ children }) => <li>{children}</li>,
+
+  table: ({ children }) => (
+    <div
+      className="my-3 max-w-full overflow-x-auto rounded-lg border"
+      style={{ borderColor: "var(--ax-border-active)" }}
+    >
+      <table
+        className="w-full border-collapse text-xs"
+        style={{ minWidth: "100%" }}
+      >
+        {children}
+      </table>
+    </div>
+  ),
+
+  thead: ({ children }) => (
+    <thead style={{ background: "var(--ax-panel-2)" }}>
+      {children}
+    </thead>
+  ),
+
+  tbody: ({ children }) => <tbody>{children}</tbody>,
+
+  tr: ({ children }) => (
+    <tr className="border-b last:border-b-0" style={{ borderColor: "var(--ax-border-active)" }}>
+      {children}
+    </tr>
+  ),
+
+  th: ({ children }) => (
+    <th
+      className="whitespace-nowrap px-3 py-2 text-left font-semibold"
+      style={{ borderColor: "var(--ax-border-active)" }}
+    >
+      {children}
+    </th>
+  ),
+
+  td: ({ children }) => (
+    <td
+      className="whitespace-nowrap px-3 py-2 align-top"
+      style={{ borderColor: "var(--ax-border-active)" }}
+    >
+      {children}
+    </td>
+  ),
+
   a: ({ href, children }) => (
     <a
       href={href}
@@ -371,6 +421,7 @@ const markdownComponents: Components = {
       {children}
     </a>
   ),
+
   pre: ({ children }) => (
     <pre
       className="mb-2 whitespace-pre overflow-x-auto rounded p-3 text-xs"
@@ -379,10 +430,13 @@ const markdownComponents: Components = {
       {children}
     </pre>
   ),
+
   code: ({ className, children }) => {
     const text = String(children ?? "");
     const isBlock = Boolean(className) || text.includes("\n");
+
     if (isBlock) return <code className={className}>{children}</code>;
+
     return (
       <code
         className="rounded px-1 py-0.5 text-xs"
@@ -1524,26 +1578,26 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         requestAnimationFrame(() => inputRef.current?.focus());
       }
     },
-[
-  isWorkspace,
-  appKey,
-  appName,
-  conversationId,
-  appDef.type,
-  uiVariant, // ✅ ADD THIS
-  mobileComposerCollapse,
-  onTask,
-  onAssistantAnswer,
-  onOperationalOutputJson,
-  setConversationId,
-  setInspectorCharts,
-  setInspectorChartJsonRaw,
-  setMessagesForCurrentApp,
-  setUiForCurrentApp,
-  replaceLastThinkingWith,
-  callApiRun,
-  t,
-]
+    [
+      isWorkspace,
+      appKey,
+      appName,
+      conversationId,
+      appDef.type,
+      uiVariant, // ✅ ADD THIS
+      mobileComposerCollapse,
+      onTask,
+      onAssistantAnswer,
+      onOperationalOutputJson,
+      setConversationId,
+      setInspectorCharts,
+      setInspectorChartJsonRaw,
+      setMessagesForCurrentApp,
+      setUiForCurrentApp,
+      replaceLastThinkingWith,
+      callApiRun,
+      t,
+    ]
   );
 
   useImperativeHandle(
@@ -1909,7 +1963,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
             className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:p-4"
             style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
           >
-            <div className="mx-auto w-full max-w-3xl">
+            <div className="mx-auto w-full max-w-[1200px]">
               {isSchedulerClassic ? (
                 <SchedulerConversationalRoot
                   appName={appName}
@@ -2079,7 +2133,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                       key={m.id}
                       className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
                     >
-                      <div className="inline-block max-w-[92vw] md:max-w-[720px]">
+                      <div
+                        className={[
+                          "inline-block max-w-[92vw]",
+                          isUser ? "md:max-w-[720px]" : "md:max-w-[1100px]",
+                        ].join(" ")}
+                      >
                         <div
                           className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
                           style={{
