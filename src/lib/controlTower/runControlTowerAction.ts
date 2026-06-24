@@ -406,6 +406,10 @@ export async function runControlTowerAction(
   if (domain === "quality_work_center") {
     const adapter = resolveControlTowerAdapter(tenantId, domain);
 
+    if (action === "trace") {
+      return await runWithAdapter(adapter, input);
+    }
+
     if (!adapter.getQualityWorkCenters) {
       return { ok: false, error: "quality_not_supported" };
     }

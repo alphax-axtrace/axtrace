@@ -213,7 +213,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
           },
           body: JSON.stringify({
             tenantId,
-            domain: "mes",
+            domain: dataDomain,
             action: "trace",
             filters: {
               plantId: selectedWorkCenter.plantId,

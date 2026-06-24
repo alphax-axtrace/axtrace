@@ -4,9 +4,12 @@ import type {
   QualityWorkCenterRow,
   QualityProductRow,
   MesRiskLevel,
+  MesTraceResponse,
+  ControlTowerTraceParams,
 } from "../types";
 
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
+import { buildQualityTraceRows } from "./mappers/buildQualityTraceRows";
 
 type CruRecord = Record<string, unknown>;
 
@@ -67,6 +70,7 @@ function extractItems(result: unknown): CruRecord[] {
 
 async function postCru(
   tenantId: string,
+  entity: "work_center" | "trace",
   payload: Record<string, unknown>,
 ): Promise<CruRecord[]> {
   const result = await runAxCruAction({
@@ -74,7 +78,7 @@ async function postCru(
     actor: "runtime_workspace",
     body: {
       agent: "control_tower",
-      entity: "work_center",
+      entity,
       action: "list",
       payload,
     },
@@ -168,7 +172,9 @@ function buildQualityWorkCenters(rows: CruRecord[]): QualityWorkCenterRow[] {
 
       products: buildQualityProducts(row.products),
 
-      po_list: Array.isArray(row.po_list) ? (row.po_list as string[]) : [],
+      po_list: Array.isArray(row.po_list)
+        ? row.po_list.filter((v): v is string => typeof v === "string")
+        : [],
 
       source: "RAW_EVIDENCE",
       source_type: "FACT_QUALITY_PO_LEVEL",
@@ -192,15 +198,46 @@ export function createQualityWorkCenterAdapter(
       throw new Error("Not supported in quality adapter");
     },
 
-    getTrace: async () => {
-      throw new Error("Not supported in quality adapter");
+    getTrace: async (
+      params: ControlTowerTraceParams,
+    ): Promise<MesTraceResponse> => {
+      const rows = await postCru(tenantId, "trace", {
+        plant: params.plantId,
+        work_center: params.workCenterCode,
+        mitem_code: params.mitemCode,
+        date_from: params.dateFrom,
+        date_to: params.dateTo,
+        mo_code: params.moCode,
+        limit: 200,
+        max_pages: 1,
+      });
+
+      const traceRows = buildQualityTraceRows(rows);
+
+      return {
+        domain: "mes",
+        action: "trace",
+        trace: {
+          plantId: params.plantId,
+          workCenterCode: params.workCenterCode,
+          summary: `${traceRows.length} trace rows loaded from RAW_EVIDENCE TRACE_QUALITY_DETAIL`,
+          rows: params.maskOperator
+            ? traceRows.map((row) => ({
+                ...row,
+                personName: row.personName ? "Hidden" : "",
+                personName_raw: "",
+                personName_clean: "",
+              }))
+            : traceRows,
+        },
+      };
     },
 
     getQualityWorkCenters: async (params: {
       plant?: string;
       limit?: number;
     }): Promise<QualityWorkCenterResponse> => {
-      const rows = await postCru(tenantId, {
+      const rows = await postCru(tenantId, "work_center", {
         plant: params?.plant,
         limit: params?.limit ?? 1000,
         sort_by: "risk",

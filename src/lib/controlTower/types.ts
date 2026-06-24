@@ -109,6 +109,19 @@ export type MesRawDetailRow = {
   reportBillNo?: string | null;
   reportType?: string;
 
+  source?: "RAW_EVIDENCE" | string;
+  sourceType?: "TRACE_QUALITY_DETAIL" | string;
+
+  sourceFile?: string;
+  sourceRowIndex?: number;
+
+  jobId?: string;
+  lastIngestedAt?: string;
+
+  rawEvidenceSk?: string;
+  sqlDefinitionSk?: string;
+  sqlChecksumSha256?: string;
+  checksumSha256?: string;
   status?: string;
   reportStatus?: string;
 };
