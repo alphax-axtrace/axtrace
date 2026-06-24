@@ -71,8 +71,22 @@ export type SchedulerMasterWorker = {
   preferred_locations: string[];
   phone: string;
   active: boolean;
-};
 
+  worker_code?: string;
+  workerCode?: string;
+  employment_type?: string;
+  employmentType?: string;
+  assignment_mode?: string;
+  assignmentMode?: string;
+  employer?: string;
+  permit_type?: string;
+  permitType?: string;
+  address?: string;
+  school?: string;
+  referral?: string;
+  preferred_language?: string;
+  preferredLanguage?: string;
+};
 export type SchedulerMasterAvailability = {
   worker_id: string;
   date: string;
@@ -131,7 +145,7 @@ function buildDefaultPolicy(): SchedulerPolicy {
 }
 
 function mapRestaurantsToOutlets(
-  restaurants: SchedulerMasterRestaurant[]
+  restaurants: SchedulerMasterRestaurant[],
 ): Outlet[] {
   return restaurants.map((item) => ({
     id: item.restaurant_id,
@@ -144,52 +158,75 @@ function mapRestaurantsToOutlets(
 }
 
 function mapWorkersToSchedulerWorkers(
-  masterWorkers: SchedulerMasterWorker[]
+  masterWorkers: SchedulerMasterWorker[],
 ): Worker[] {
-  return masterWorkers.map((item) => ({
-    id: item.worker_id,
-    type: toWorkerType(item.worker_type),
+  return masterWorkers.map((item) => {
+    const employmentType = toWorkerType(
+      item.employment_type || item.employmentType || item.worker_type,
+    );
 
-    worker_type: toWorkerType(item.worker_type),
+    return {
+      id: item.worker_id,
+      type: employmentType,
 
-    name: item.name,
-    phone: item.phone,
+      worker_type: employmentType,
+      employment_type: employmentType,
+      employmentType,
 
-    preferred_locations: Array.isArray(item.preferred_locations)
-      ? item.preferred_locations
-      : [],
+      worker_code: item.worker_code ?? item.workerCode,
 
-    trained_outlets: Array.isArray(
-      (item as SchedulerMasterWorker & { trained_outlets?: string[] }).trained_outlets
-    )
-      ? (item as SchedulerMasterWorker & { trained_outlets?: string[] }).trained_outlets!
-      : Array.isArray(item.preferred_locations)
+      name: item.name,
+      phone: item.phone,
+
+      assignment_mode: item.assignment_mode ?? item.assignmentMode ?? "",
+      assignmentMode: item.assignmentMode ?? item.assignment_mode ?? "",
+      employer: item.employer ?? "",
+      permit_type: item.permit_type ?? item.permitType ?? "",
+      permitType: item.permitType ?? item.permit_type ?? "",
+      address: item.address ?? "",
+      school: item.school ?? "",
+      referral: item.referral ?? "",
+      preferred_language: item.preferred_language ?? item.preferredLanguage,
+      preferredLanguage: item.preferredLanguage ?? item.preferred_language,
+
+      preferred_locations: Array.isArray(item.preferred_locations)
         ? item.preferred_locations
         : [],
 
-    home_postal: "",
-    home_zone:
-      Array.isArray(item.preferred_locations) &&
-      item.preferred_locations.length > 0
-        ? item.preferred_locations[0]
-        : "",
+      trained_outlets: Array.isArray(
+        (item as SchedulerMasterWorker & { trained_outlets?: string[] })
+          .trained_outlets,
+      )
+        ? (item as SchedulerMasterWorker & { trained_outlets?: string[] })
+            .trained_outlets!
+        : Array.isArray(item.preferred_locations)
+          ? item.preferred_locations
+          : [],
 
-    max_weekly_hours:
-      item.worker_type.trim().toLowerCase() === "part_time" ? 44 : 72,
+      home_postal: "",
+      home_zone:
+        Array.isArray(item.preferred_locations) &&
+        item.preferred_locations.length > 0
+          ? item.preferred_locations[0]
+          : "",
 
-    skills: (Array.isArray(item.skills) ? item.skills : []) as Skill[],
-    banned_outlets: [],
-    discipline_score: 100,
-    constraints_nlp: [],
-    availability: [],
-    halal_only: false,
-    primary_outlet_id: undefined,
-    floating: true,
-    hourly_rate: undefined,
-    visa_type: "None",
-    ft_off_days: [],
-    monthly_salary: undefined,
-  })) as Worker[];
+      max_weekly_hours:
+        item.worker_type.trim().toLowerCase() === "part_time" ? 44 : 72,
+
+      skills: (Array.isArray(item.skills) ? item.skills : []) as Skill[],
+      banned_outlets: [],
+      discipline_score: 100,
+      constraints_nlp: [],
+      availability: [],
+      halal_only: false,
+      primary_outlet_id: undefined,
+      floating: true,
+      hourly_rate: undefined,
+      visa_type: "None",
+      ft_off_days: [],
+      monthly_salary: undefined,
+    };
+  }) as Worker[];
 }
 
 export function hydrateSchedulerWeek(scheduleDate?: string): SchedulerState {
@@ -211,7 +248,7 @@ export function hydrateSchedulerWeek(scheduleDate?: string): SchedulerState {
 
 export function hydrateSchedulerWeekFromMasterData(
   master: SchedulerMasterPayload,
-  scheduleDate: string
+  scheduleDate: string,
 ): SchedulerState {
   const safeRestaurants = Array.isArray(master.restaurants)
     ? master.restaurants

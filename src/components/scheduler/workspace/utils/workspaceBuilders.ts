@@ -68,7 +68,7 @@ export function firstUnassignedSlotId(state: SchedulerState): string | null {
 
 export function nextUnassignedSlotId(
   state: SchedulerState,
-  afterId: string
+  afterId: string,
 ): string | null {
   const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
   const index = orderedOpenSlots.findIndex((slot) => slot.id === afterId);
@@ -86,7 +86,7 @@ export function nextUnassignedSlotId(
 
 export function nextUnassignedSlotIdFromSlots(
   slots: JobSlot[],
-  afterId: string
+  afterId: string,
 ): string | null {
   const orderedOpenSlots = buildOrderedOpenSlots(slots);
   const index = orderedOpenSlots.findIndex((slot) => slot.id === afterId);
@@ -105,14 +105,14 @@ export function nextUnassignedSlotIdFromSlots(
 export function buildAssignedSlots(
   prev: SchedulerState,
   slotId: string,
-  workerId: string | null
+  workerId: string | null,
 ): JobSlot[] {
   return prev.slots.map((slot) => {
     if (slot.id !== slotId) return slot;
 
     const assignedWorker =
       workerId !== null
-        ? prev.workers.find((worker) => worker.id === workerId) ?? null
+        ? (prev.workers.find((worker) => worker.id === workerId) ?? null)
         : null;
 
     const isAssigning = !!workerId;
@@ -130,15 +130,15 @@ export function buildAssignedSlots(
       // ✅ CRITICAL: reset dispatch lifecycle when reassigning
       ...(isAssigning
         ? {
-          dispatch_status: undefined,
-          worker_response: undefined,
-          response_status: undefined,
-          whatsapp_status: undefined,
-          dispatch_responded_at: undefined,
-          dispatch_rejected_at: undefined,
-          dispatch_accepted_at: undefined,
-          notify_sent_at: undefined,
-        }
+            dispatch_status: undefined,
+            worker_response: undefined,
+            response_status: undefined,
+            whatsapp_status: undefined,
+            dispatch_responded_at: undefined,
+            dispatch_rejected_at: undefined,
+            dispatch_accepted_at: undefined,
+            notify_sent_at: undefined,
+          }
         : {}),
     };
   });
@@ -160,11 +160,24 @@ export function buildAutoAssignSummary(args: {
 }
 
 export function buildInitialWorkspaceState(
-  outputJson: SchedulerDemoOutputJson
+  outputJson: SchedulerDemoOutputJson,
 ): SchedulerState {
   const safeState = outputJson.state ?? ({} as SchedulerState);
   const safeSlots = Array.isArray(safeState.slots) ? safeState.slots : [];
+  console.log(
+    "[WORKSPACE BUILDER DANU]",
+    Array.isArray(safeState.workers)
+      ? safeState.workers.find((worker) => {
+          const record = worker as unknown as Record<string, unknown>;
 
+          return (
+            String(record["id"] ?? "").includes("DANU") ||
+            String(record["worker_id"] ?? "").includes("DANU") ||
+            String(record["name"] ?? "").includes("DANU")
+          );
+        })
+      : null,
+  );
   const normalizedSlots: JobSlot[] = safeSlots.map((slot) => {
     const record = slot as unknown as Record<string, unknown>;
 
@@ -174,14 +187,10 @@ export function buildInitialWorkspaceState(
       flags: Array.isArray(slot.flags) ? slot.flags : [],
 
       source_pk:
-        getString(record["pk"]) ??
-        getString(record["source_pk"]) ??
-        undefined,
+        getString(record["pk"]) ?? getString(record["source_pk"]) ?? undefined,
 
       source_sk:
-        getString(record["sk"]) ??
-        getString(record["source_sk"]) ??
-        undefined,
+        getString(record["sk"]) ?? getString(record["source_sk"]) ?? undefined,
 
       worker_phone:
         getString(record["worker_phone"]) ??
@@ -193,24 +202,24 @@ export function buildInitialWorkspaceState(
   return {
     ...safeState,
     workers: Array.isArray(safeState.workers)
-  ? safeState.workers.map((worker) => {
-      const record = worker as unknown as Record<string, unknown>;
+      ? safeState.workers.map((worker) => {
+          const record = worker as unknown as Record<string, unknown>;
 
-      return {
-        ...worker,
+          return {
+            ...worker,
 
-        preferred_language:
-          getString(record["preferred_language"]) ??
-          getString(record["preferredLanguage"]) ??
-          undefined,
+            preferred_language:
+              getString(record["preferred_language"]) ??
+              getString(record["preferredLanguage"]) ??
+              undefined,
 
-        preferredLanguage:
-          getString(record["preferredLanguage"]) ??
-          getString(record["preferred_language"]) ??
-          undefined,
-      };
-    })
-  : [],
+            preferredLanguage:
+              getString(record["preferredLanguage"]) ??
+              getString(record["preferred_language"]) ??
+              undefined,
+          };
+        })
+      : [],
     outlets: Array.isArray(safeState.outlets) ? safeState.outlets : [],
     assignedHoursByWorker: safeState.assignedHoursByWorker ?? {},
     insights: safeState.insights ?? null,
@@ -271,7 +280,7 @@ export function buildAuditId(prefix: string): string {
 }
 
 export function buildSafePolicy(
-  policy: Partial<SchedulerPolicy> | null | undefined
+  policy: Partial<SchedulerPolicy> | null | undefined,
 ): SchedulerPolicy {
   return {
     min_rest_hours_between_shifts: policy?.min_rest_hours_between_shifts ?? 10,

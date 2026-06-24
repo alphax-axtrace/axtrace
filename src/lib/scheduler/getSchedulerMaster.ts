@@ -76,10 +76,11 @@ type MasterWorker = {
   worker_id: string;
   name: string;
   worker_type: string;
+  assignment_mode?: string;
   skills: string[];
   preferred_locations: string[];
-preferred_language?: string;
-preferredLanguage?: string;
+  preferred_language?: string;
+  preferredLanguage?: string;
   phone: string;
   active: boolean;
   worker_code?: string;
@@ -88,6 +89,9 @@ preferredLanguage?: string;
   payment_type?: string;
   remark?: string;
   worker_display_label?: string;
+  school?: string;
+  address?: string;
+  referral?: string;
 };
 
 type MasterAvailability = {
@@ -131,6 +135,8 @@ type GatewayLocation = {
 type GatewayWorker = {
   workerId?: string;
   worker_id?: string;
+  assignmentMode?: string;
+  assignment_mode?: string;
   name?: string;
   label?: string;
   workerName?: string;
@@ -145,8 +151,8 @@ type GatewayWorker = {
   preferredLocations?: string[];
   preferred_locations?: string[];
 
-preferred_language?: string;
-preferredLanguage?: string;
+  preferred_language?: string;
+  preferredLanguage?: string;
   phone?: string;
   workerCode?: string;
   worker_code?: string;
@@ -159,7 +165,9 @@ preferredLanguage?: string;
   workerDisplayLabel?: string;
   worker_display_label?: string;
   planning_label?: string;
-
+  school?: string;
+  address?: string;
+  referral?: string;
 };
 
 type GatewayWorkerLocation = {
@@ -249,7 +257,7 @@ function isLocalHost(host: string): boolean {
 function getDevHostFromRequest(req: Request): string {
   const requestUrl = new URL(req.url);
   const directDevHost = normalizeHost(
-    asString(requestUrl.searchParams.get("dev_host"))
+    asString(requestUrl.searchParams.get("dev_host")),
   );
 
   if (directDevHost) {
@@ -321,8 +329,8 @@ function resolveGatewayBaseFromRequest(req: Request): string {
       process.env.AXTRACE_API_BASE ||
         process.env.AUTH_GATEWAY_BASE_URL ||
         process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
-    )
+        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
+    ),
   );
 
   if (envOverride) {
@@ -468,7 +476,7 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
 }
 
 function collectWorkerLocationMap(
-  rows: GatewayWorkerLocation[] | undefined
+  rows: GatewayWorkerLocation[] | undefined,
 ): Map<string, string[]> {
   const out = new Map<string, string[]>();
 
@@ -498,7 +506,7 @@ function collectWorkerLocationMap(
 }
 
 function collectWorkerSkillsMap(
-  rows: GatewayWorkerPosition[] | undefined
+  rows: GatewayWorkerPosition[] | undefined,
 ): Map<string, string[]> {
   const out = new Map<string, string[]>();
 
@@ -552,7 +560,7 @@ function buildRestaurants(locations: GatewayLocation[]): MasterRestaurant[] {
 function buildWorkers(
   workers: GatewayWorker[],
   preferredLocationMap: Map<string, string[]>,
-  workerSkillsMap: Map<string, string[]>
+  workerSkillsMap: Map<string, string[]>,
 ): MasterWorker[] {
   return workers
     .map((item) => {
@@ -565,8 +573,8 @@ function buildWorkers(
       const explicitPreferredLocations = Array.isArray(item.preferredLocations)
         ? item.preferredLocations.map(asString).filter(Boolean)
         : Array.isArray(item.preferred_locations)
-        ? item.preferred_locations.map(asString).filter(Boolean)
-        : [];
+          ? item.preferred_locations.map(asString).filter(Boolean)
+          : [];
 
       const singlePreferredLocation =
         asString(item.preferredLocation) || asString(item.preferred_location);
@@ -579,8 +587,8 @@ function buildWorkers(
             ...mappedPreferredLocations,
             ...explicitPreferredLocations,
             ...(singlePreferredLocation ? [singlePreferredLocation] : []),
-          ].filter(Boolean)
-        )
+          ].filter(Boolean),
+        ),
       );
 
       const resolvedName =
@@ -593,7 +601,11 @@ function buildWorkers(
         asString(item.employmentType) ||
         asString(item.worker_type) ||
         "part_time";
-
+      const resolvedAssignmentMode =
+        asString(item.assignmentMode) || asString(item.assignment_mode);
+      const resolvedSchool = asString(item.school);
+      const resolvedAddress = asString(item.address);
+      const resolvedReferral = asString(item.referral);
       const resolvedEmployer = asString(item.employer);
       const resolvedPermitType =
         asString(item.permitType) || asString(item.permit_type);
@@ -603,15 +615,9 @@ function buildWorkers(
       const resolvedWorkerCode =
         asString(item.workerCode) || asString(item.worker_code);
 
-      const resolvedWorkerDisplayLabel =
-        asString(item.workerDisplayLabel) ||
-        asString(item.worker_display_label) ||
-        asString(item.planning_label) ||
-        resolvedName ||
-        workerId;
+      const resolvedWorkerDisplayLabel = resolvedName || workerId;
       const resolvedPreferredLanguage =
-        asString(item.preferredLanguage) ||
-        asString(item.preferred_language);
+        asString(item.preferredLanguage) || asString(item.preferred_language);
 
       const isActive =
         typeof item.active !== "undefined"
@@ -630,10 +636,13 @@ function buildWorkers(
         preferred_locations: preferredLocations,
         phone: asString(item.phone),
         active: true,
-
-preferred_language: resolvedPreferredLanguage,
-preferredLanguage: resolvedPreferredLanguage,
+        assignment_mode: resolvedAssignmentMode,
+        preferred_language: resolvedPreferredLanguage,
+        preferredLanguage: resolvedPreferredLanguage,
         worker_display_label: resolvedWorkerDisplayLabel,
+        school: resolvedSchool,
+        address: resolvedAddress,
+        referral: resolvedReferral,
       };
 
       if (resolvedWorkerCode) {
@@ -662,9 +671,11 @@ preferredLanguage: resolvedPreferredLanguage,
 }
 
 function collectShiftRequirementRows(
-  data: GatewayMasterData | undefined
+  data: GatewayMasterData | undefined,
 ): GatewayShiftRequirement[] {
-  const a = Array.isArray(data?.shiftRequirements) ? data.shiftRequirements : [];
+  const a = Array.isArray(data?.shiftRequirements)
+    ? data.shiftRequirements
+    : [];
   const b = Array.isArray(data?.shift_requirements)
     ? data.shift_requirements
     : [];
@@ -675,7 +686,7 @@ function collectShiftRequirementRows(
 }
 
 function buildShiftRequirements(
-  rows: GatewayShiftRequirement[] | undefined
+  rows: GatewayShiftRequirement[] | undefined,
 ): MasterShiftRequirement[] {
   const out: MasterShiftRequirement[] = [];
   const seen = new Set<string>();
@@ -756,7 +767,7 @@ function buildShiftRequirements(
 }
 
 function mapGatewayToLegacyPayload(
-  data: GatewayMasterData | undefined
+  data: GatewayMasterData | undefined,
 ): MasterPayload {
   const locations = Array.isArray(data?.locations) ? data.locations : [];
   const workers = Array.isArray(data?.workers) ? data.workers : [];
@@ -772,11 +783,11 @@ function mapGatewayToLegacyPayload(
     workers: buildWorkers(
       workers,
       collectWorkerLocationMap(workerLocations),
-      collectWorkerSkillsMap(workerPositions)
+      collectWorkerSkillsMap(workerPositions),
     ),
     availability: [],
     shift_requirements: buildShiftRequirements(
-      collectShiftRequirementRows(data)
+      collectShiftRequirementRows(data),
     ),
   };
 }
@@ -931,7 +942,7 @@ function buildDemoMasterPayload(): MasterPayload {
 async function fetchGatewayMaster(
   gatewayBase: string,
   tenantId: string,
-  scheduleDate: string
+  scheduleDate: string,
 ): Promise<{
   ok: boolean;
   status: number;
@@ -1029,11 +1040,7 @@ function resolveTenantFromHost(req: Request): string | null {
 
   const stagingMatch = host.match(/^staging-([a-z0-9-]+)\.axtrace\.ai$/);
 
-  if (
-    stagingMatch &&
-    stagingMatch[1] !== "app" &&
-    stagingMatch[1] !== "demo"
-  ) {
+  if (stagingMatch && stagingMatch[1] !== "app" && stagingMatch[1] !== "demo") {
     return stagingMatch[1];
   }
 
@@ -1047,15 +1054,19 @@ function resolveTenantFromHost(req: Request): string | null {
 }
 
 export async function getSchedulerMaster(
-  req: Request
+  req: Request,
 ): Promise<{ status: number; body: MasterApiResponse }> {
   const url = new URL(req.url);
 
   const tenantFromHost = resolveTenantFromHost(req);
   const tenantFromQuery = asString(
-    url.searchParams.get("tenant_id") || url.searchParams.get("tenant")
+    url.searchParams.get("tenant_id") || url.searchParams.get("tenant"),
   );
-  const requestedTenantId = (tenantFromQuery || tenantFromHost || "").toLowerCase();
+  const requestedTenantId = (
+    tenantFromQuery ||
+    tenantFromHost ||
+    ""
+  ).toLowerCase();
   const tenantId = requestedTenantId || "demo";
   const scheduleDate = asString(url.searchParams.get("schedule_date"));
   let weekLabel = asString(url.searchParams.get("week_label"));
@@ -1087,7 +1098,11 @@ export async function getSchedulerMaster(
   }
 
   const gatewayBase = resolveGatewayBaseFromRequest(req);
-  const upstream = await fetchGatewayMaster(gatewayBase, tenantId, scheduleDate);
+  const upstream = await fetchGatewayMaster(
+    gatewayBase,
+    tenantId,
+    scheduleDate,
+  );
 
   if (!upstream.ok) {
     return {
@@ -1096,7 +1111,7 @@ export async function getSchedulerMaster(
         ok: false,
         reason: extractErrorMessage(
           upstream.data,
-          "Failed to load scheduler master data."
+          "Failed to load scheduler master data.",
         ),
       },
     };

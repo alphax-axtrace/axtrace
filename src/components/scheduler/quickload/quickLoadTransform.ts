@@ -144,6 +144,15 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function normalizeEmploymentDisplay(value: string): string {
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized === "full_time" || normalized === "full-time") return "FT";
+  if (normalized === "part_time" || normalized === "part-time") return "PT";
+
+  return value.trim();
+}
+
 function normalizeWorkerKey(value: string): string {
   return value
     .trim()
@@ -457,11 +466,7 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
         text(worker.name) ||
         id;
 
-      const label =
-        text(worker.planning_label) ||
-        text(worker.worker_display_label) ||
-        text(worker.display_label) ||
-        name;
+      const label = name;
 
       const derivedDetails = deriveWorkerSearchDetails(worker);
 
@@ -484,14 +489,16 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
         active: worker.active !== false,
 
         workerCode: text(worker.worker_code) || text(worker.workerCode),
-        employmentType:
+        employmentType: normalizeEmploymentDisplay(
           text(worker.employment_type) ||
-          text(worker.employmentType) ||
-          derivedDetails.employmentType,
+            text(worker.employmentType) ||
+            text(worker.worker_type) ||
+            text(worker.workerType) ||
+            text(worker.type) ||
+            derivedDetails.employmentType,
+        ),
         assignmentMode:
-          text(worker.assignment_mode) ||
-          text(worker.assignmentMode) ||
-          derivedDetails.assignmentMode,
+          text(worker.assignment_mode) || text(worker.assignmentMode),
         permitType:
           text(worker.permit_type) ||
           text(worker.permitType) ||
