@@ -136,6 +136,19 @@ const workspace = {
     lastMonthHelper: "Bulan sebelumnya",
 
     selectedWeek: "Minggu Dipilih",
+    week: "Minggu",
+    month: "Bulan",
+    custom: "Tersuai",
+
+    selectCustomRange: "Pilih Julat",
+
+    clickDateToSelectRange: "Klik tarikh mula dan tarikh tamat",
+
+    monthlySelectionHelper: "Pilih keseluruhan bulan",
+
+    customRangeHelper: "Pilih julat tarikh tersuai",
+    mode: "Mod Tarikh",
+    today: "Hari Ini",
   },
 
   admin: {

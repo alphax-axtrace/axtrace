@@ -1,5 +1,6 @@
 // src/components/scheduler/quickload/quickLoadTransform.ts
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
+import { buildIsoDateRange } from "./quickLoadDateUtils";
 import type {
   QuickLoadOutlet,
   QuickLoadOutletGroup,
@@ -948,6 +949,52 @@ export function buildWorkerMonthRows(params: {
           shifts: shiftLookup.get(`${workerKey}#${date}`) ?? [],
         };
       });
+
+      const summary = summarizeShifts(days);
+
+      return {
+        worker,
+        days,
+        totalShifts: summary.totalShifts,
+        totalHours: summary.totalHours,
+      };
+    })
+    .filter((row) => row.worker.active !== false);
+}
+
+export function buildWorkerDateRangeRows(params: {
+  quickLoadState: QuickLoadState;
+  startDate: string;
+  endDate: string;
+  workerIds?: string[];
+  outletIds?: string[];
+}): QuickLoadWorkerWeekRow[] {
+  const {
+    quickLoadState,
+    startDate,
+    endDate,
+    workerIds = ["all"],
+    outletIds = ["all"],
+  } = params;
+
+  const rangeDates = buildIsoDateRange({
+    startDate,
+    endDate,
+    maxDays: 35,
+  });
+
+  const shiftLookup = buildShiftLookup(quickLoadState.shifts, outletIds);
+
+  return quickLoadState.workers
+    .filter((worker) => matchesSelectedIds(workerIds, worker.id))
+    .map((worker) => {
+      const workerKey = normalizeWorkerKey(worker.id);
+
+      const days = rangeDates.map((date) => ({
+        date,
+        availability: [] as QuickLoadAvailabilityOverlay[],
+        shifts: shiftLookup.get(`${workerKey}#${date}`) ?? [],
+      }));
 
       const summary = summarizeShifts(days);
 

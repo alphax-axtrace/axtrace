@@ -49,6 +49,7 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, Check, Search, X, ClipboardCopy } from "lucide-react";
 import SchedulerDateRangePicker from "@/components/scheduler/ui/SchedulerDateRangePicker";
+import AxCalendar from "@/components/shared/ui/AxCalendar";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   addDaysIsoDate,
@@ -422,7 +423,7 @@ function MultiSelectDropdown({
     </div>
   );
 }
-
+const USE_AX_CALENDAR = true;
 export function QuickLoadToolbar({
   variant = "runtime",
   tenantId = "default",
@@ -460,7 +461,7 @@ export function QuickLoadToolbar({
   const weekEndDate = endDate ?? getWeekEndDate(weekStartDate);
 
   const isMonthMode = filters?.periodMode === "month";
-
+  const isCustomMode = filters?.periodMode === "custom";
   const monthStartDate =
     filters && isMonthMode
       ? `${filters.year}-${String(filters.month).padStart(2, "0")}-01`
@@ -478,8 +479,18 @@ export function QuickLoadToolbar({
         ].join("-")
       : weekEndDate;
 
-  const pickerStartDate = isMonthMode ? monthStartDate : weekStartDate;
-  const pickerEndDate = isMonthMode ? monthEndDate : weekEndDate;
+  const pickerStartDate = isCustomMode
+    ? (filters?.customStartDate ?? weekStartDate)
+    : isMonthMode
+      ? monthStartDate
+      : weekStartDate;
+
+  const pickerEndDate = isCustomMode
+    ? (filters?.customEndDate ??
+      getWeekEndDate(filters?.customStartDate ?? weekStartDate))
+    : isMonthMode
+      ? monthEndDate
+      : weekEndDate;
 
   function updateFilter(patch: Partial<QuickLoadFilters>): void {
     if (!filters || !onChange) return;
@@ -522,6 +533,17 @@ export function QuickLoadToolbar({
       return;
     }
 
+    if (filters.periodMode === "custom") {
+      updateFilter({
+        customStartDate: nextStartDate,
+        customEndDate: nextEndDate,
+      });
+
+      onDateRangeChange?.(nextStartDate, nextEndDate);
+
+      return;
+    }
+
     if (isFullMonthRange(nextStartDate, nextEndDate)) {
       updateFilter({
         periodMode: "month",
@@ -531,10 +553,12 @@ export function QuickLoadToolbar({
       });
 
       onDateRangeChange?.(nextStartDate, nextEndDate);
+
       return;
     }
 
     const normalizedStartDate = normalizeToSchedulerWeekStart(nextStartDate);
+
     const normalizedEndDate = getWeekEndDate(normalizedStartDate);
 
     updateFilter({
@@ -572,14 +596,50 @@ export function QuickLoadToolbar({
           ‹
         </button>
 
-        <SchedulerDateRangePicker
-          startDate={pickerStartDate}
-          endDate={pickerEndDate}
-          presetMode="all"
-          variant="default"
-          selectionMode={filters?.periodMode === "month" ? "month" : "week"}
-          onChange={changeDateRange}
-        />
+        {USE_AX_CALENDAR ? (
+          <AxCalendar
+            mode={
+              filters?.periodMode === "month"
+                ? "month"
+                : filters?.periodMode === "custom"
+                  ? "custom"
+                  : "week"
+            }
+            value={{
+              startDate: pickerStartDate,
+              endDate: pickerEndDate,
+            }}
+            variant="default"
+            presetMode="all"
+            onModeChange={(nextMode) => {
+              if (!filters) return;
+
+              if (nextMode === "custom") {
+                updateFilter({
+                  periodMode: "custom",
+                  customStartDate: filters.customStartDate ?? weekStartDate,
+                  customEndDate: filters.customEndDate ?? weekEndDate,
+                });
+
+                return;
+              }
+
+              updateFilter({
+                periodMode: nextMode,
+              });
+            }}
+            onChange={changeDateRange}
+          />
+        ) : (
+          <SchedulerDateRangePicker
+            startDate={pickerStartDate}
+            endDate={pickerEndDate}
+            presetMode="all"
+            variant="default"
+            selectionMode={filters?.periodMode === "month" ? "month" : "week"}
+            onChange={changeDateRange}
+          />
+        )}
         <button
           type="button"
           onClick={() => moveWeek(7)}

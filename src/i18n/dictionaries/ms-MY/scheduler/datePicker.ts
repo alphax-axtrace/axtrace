@@ -20,6 +20,23 @@ const datePicker = {
 
   lastMonth: "Bulan Lepas",
   lastMonthHelper: "Bulan sebelumnya",
+  week: "Minggu",
+  month: "Bulan",
+  custom: "Tersuai",
+
+  selectMonth: "Pilih Bulan",
+  selectCustomRange: "Pilih Julat Tarikh",
+
+  monthlySelectionHelper: "Pilih keseluruhan bulan",
+  customRangeHelper: "Pilih tarikh mula dan tamat",
+
+  clickDateToSelectMonth:
+    "Klik mana-mana tarikh untuk memilih keseluruhan bulan",
+  clickDateToSelectRange: "Pilih tarikh mula dan tamat",
+
+  selectedWeek: "Minggu Dipilih",
+
+  openDatePicker: "Buka pemilih tarikh",
 };
 
 export default datePicker;

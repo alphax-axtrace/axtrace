@@ -136,6 +136,19 @@ const workspace = {
     lastMonthHelper: "前月",
 
     selectedWeek: "選択した週",
+    week: "週",
+    month: "月",
+    custom: "カスタム",
+
+    selectCustomRange: "範囲を選択",
+
+    clickDateToSelectRange: "開始日と終了日をクリック",
+
+    monthlySelectionHelper: "月全体を選択",
+
+    customRangeHelper: "カスタム日付範囲を選択",
+    mode: "日付モード",
+    today: "今日",
   },
 
   admin: {

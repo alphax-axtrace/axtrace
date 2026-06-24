@@ -1,7 +1,7 @@
 // src/components/scheduler/quickload/types.ts
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
 
-export type QuickLoadPeriodMode = "week" | "month" | "year";
+export type QuickLoadPeriodMode = "week" | "month" | "year" | "custom";
 export type QuickLoadGroupBy = "worker" | "outlet";
 
 export type QuickLoadWorker = {
@@ -178,6 +178,9 @@ export type QuickLoadFilters = {
   year: number;
   month: number;
   weekStartDate: string;
+
+  customStartDate?: string;
+  customEndDate?: string;
   showMisc?: boolean;
   showAvailability?: boolean;
   responseFilter?: "all" | "responded" | "no_response";

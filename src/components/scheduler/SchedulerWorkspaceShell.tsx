@@ -360,7 +360,7 @@ export default function SchedulerWorkspaceShell() {
   }, [scheduleStartDate, scheduleEndDate]);
 
   const loadWorkspaceSchedule = useCallback(
-    async (weekStartDate: string, _weekEndDate: string) => {
+    async (weekStartDate: string) => {
       try {
         setRunLoading(true);
         setRunError("");
@@ -480,7 +480,7 @@ export default function SchedulerWorkspaceShell() {
         setRunLoading(false);
       }
     },
-    [tenantId, t], // ✅ IMPORTANT
+    [tenantId, t],
   );
 
   useEffect(() => {
@@ -497,10 +497,7 @@ export default function SchedulerWorkspaceShell() {
 
     hasAutoLoadedRef.current = true;
 
-    void loadWorkspaceSchedule(
-      normalizedDateRange.start,
-      normalizedDateRange.end,
-    );
+    void loadWorkspaceSchedule(normalizedDateRange.start);
   }, [
     tenantId,
     normalizedDateRange.start,
@@ -531,10 +528,7 @@ export default function SchedulerWorkspaceShell() {
     if (!normalizedDateRange.start.trim()) return;
     if (!normalizedDateRange.end.trim()) return;
 
-    await loadWorkspaceSchedule(
-      normalizedDateRange.start,
-      normalizedDateRange.end,
-    );
+    await loadWorkspaceSchedule(normalizedDateRange.start);
   }
   const visibleWorkerCount = workspaceOutput?.state?.workers?.length ?? 0;
 

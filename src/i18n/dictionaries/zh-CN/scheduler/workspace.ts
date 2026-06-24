@@ -135,6 +135,19 @@ const workspace = {
     lastMonthHelper: "上一个月份",
 
     selectedWeek: "已选周",
+    week: "周",
+    month: "月",
+    custom: "自定义",
+
+    selectCustomRange: "选择范围",
+
+    clickDateToSelectRange: "点击开始日期和结束日期",
+
+    monthlySelectionHelper: "选择整个月份",
+
+    customRangeHelper: "选择自定义日期范围",
+    mode: "日期模式",
+    today: "今天",
   },
 
   admin: {

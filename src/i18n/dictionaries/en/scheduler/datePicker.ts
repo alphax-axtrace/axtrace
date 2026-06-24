@@ -20,6 +20,22 @@ const datePicker = {
 
   lastMonth: "Last Month",
   lastMonthHelper: "Previous month",
+  week: "Week",
+  month: "Month",
+  custom: "Custom",
+
+  selectMonth: "Select Month",
+  selectCustomRange: "Select Custom Range",
+
+  monthlySelectionHelper: "Select full month",
+  customRangeHelper: "Select start and end date",
+
+  clickDateToSelectMonth: "Click any date to select full month",
+  clickDateToSelectRange: "Select start and end date",
+
+  selectedWeek: "Selected Week",
+
+  openDatePicker: "Open date picker",
 };
 
 export default datePicker;
