@@ -79,6 +79,8 @@ const controlTowerValidationQueue = {
       refresh: "刷新",
       loadMore: "加载更多",
       clearFilters: "清除筛选",
+      generatePerformanceCases: "生成绩效验证案例",
+      generating: "生成中...",
     },
 
     performance: {

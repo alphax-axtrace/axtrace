@@ -14,12 +14,13 @@ export type ControlTowerAction =
   | "mo_performance_risk"
   | "performance_trace";
 
-export type ControlTowerAdapterKey =
+type ControlTowerAdapterKey =
   | "mes_json_snapshot"
   | "erp_json_snapshot"
   | "ot_json_snapshot"
   | "control_tower_cru"
-  | "control_tower_quality_cru";
+  | "control_tower_quality_cru"
+  | "control_tower_performance_cru";
 
 export type ControlTowerTenantConfig = {
   tenantId: string;
