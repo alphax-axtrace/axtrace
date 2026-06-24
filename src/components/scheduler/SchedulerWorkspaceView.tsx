@@ -3326,8 +3326,7 @@ function SchedulerWorkspaceViewContent(props: {
     return buildQuickLoadState(runtimeState);
   }, [runtimeState]);
 
-  const runtimeHydrationBannerVisible =
-    !runtimeInitialHydrated || runtimeRehydrateLoading;
+  const runtimeHydrationBannerVisible = runtimeRehydrateLoading;
 
   const mobileWorkerWeekRows = useMemo(() => {
     return sortRuntimeWorkerRows(
@@ -3589,10 +3588,12 @@ function SchedulerWorkspaceViewContent(props: {
               {t("scheduler.runtime.loadingAssignments")}
             </span>
 
-            <span className="shrink-0 opacity-70">
-              · {runtimeHydrationProgress.completed}/
-              {runtimeHydrationProgress.total}
-            </span>
+            {runtimeHydrationProgress.total > 0 && (
+              <span className="shrink-0 opacity-70">
+                · {runtimeHydrationProgress.completed}/
+                {runtimeHydrationProgress.total}
+              </span>
+            )}
 
             <span className="min-w-0 truncate opacity-80">
               · {runtimeHydrationProgress.currentWorkerId}
@@ -3626,7 +3627,7 @@ function SchedulerWorkspaceViewContent(props: {
                 setAutoAssignUndoVisible(false);
               }}
               onDateRangeChange={handleDateRangeChange}
-              onRefreshResults={refreshDispatchStatuses}
+              onRefreshResults={handleWorkspaceRefresh}
               onPreviewNotifySlot={handlePreviewSingleWorkerNotify}
               onNotifyWorkerSlots={handleNotifyMultipleSlots}
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
