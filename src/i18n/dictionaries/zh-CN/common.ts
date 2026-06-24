@@ -149,6 +149,7 @@ const common = {
   select: "请选择",
   expandAll: "全部展开",
   collapseAll: "全部收起",
+  apply: "应用",
   axQueue: {
     reviewQueueTitle: "AI审核队列",
     filtersTitle: "筛选条件",

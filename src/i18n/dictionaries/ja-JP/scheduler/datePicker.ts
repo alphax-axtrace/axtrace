@@ -20,6 +20,22 @@ const datePicker = {
 
   lastMonth: "先月",
   lastMonthHelper: "前月",
+  week: "週",
+  month: "月",
+  custom: "カスタム",
+
+  selectMonth: "月を選択",
+  selectCustomRange: "期間を選択",
+
+  monthlySelectionHelper: "月全体を選択",
+  customRangeHelper: "開始日と終了日を選択",
+
+  clickDateToSelectMonth: "任意の日付をクリックして月全体を選択",
+  clickDateToSelectRange: "開始日と終了日を選択",
+
+  selectedWeek: "選択中の週",
+
+  openDatePicker: "日付ピッカーを開く",
 };
 
 export default datePicker;

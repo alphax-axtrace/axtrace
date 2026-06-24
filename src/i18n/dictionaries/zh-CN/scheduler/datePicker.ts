@@ -20,6 +20,22 @@ const datePicker = {
 
   lastMonth: "上月",
   lastMonthHelper: "上一月份",
+  week: "周",
+  month: "月",
+  custom: "自定义",
+
+  selectMonth: "选择月份",
+  selectCustomRange: "选择日期范围",
+
+  monthlySelectionHelper: "选择整个月份",
+  customRangeHelper: "选择开始和结束日期",
+
+  clickDateToSelectMonth: "点击任意日期选择整个月份",
+  clickDateToSelectRange: "选择开始日期和结束日期",
+
+  selectedWeek: "已选择周",
+
+  openDatePicker: "打开日期选择器",
 };
 
 export default datePicker;

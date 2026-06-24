@@ -20,6 +20,22 @@ const datePicker = {
 
   lastMonth: "เดือนก่อน",
   lastMonthHelper: "เดือนก่อนหน้า",
+  week: "สัปดาห์",
+  month: "เดือน",
+  custom: "กำหนดเอง",
+
+  selectMonth: "เลือกเดือน",
+  selectCustomRange: "เลือกช่วงวันที่",
+
+  monthlySelectionHelper: "เลือกทั้งเดือน",
+  customRangeHelper: "เลือกวันที่เริ่มต้นและสิ้นสุด",
+
+  clickDateToSelectMonth: "คลิกวันที่ใดก็ได้เพื่อเลือกทั้งเดือน",
+  clickDateToSelectRange: "เลือกวันที่เริ่มต้นและสิ้นสุด",
+
+  selectedWeek: "สัปดาห์ที่เลือก",
+
+  openDatePicker: "เปิดตัวเลือกวันที่",
 };
 
 export default datePicker;

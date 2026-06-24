@@ -139,6 +139,7 @@ const common = {
   select: "Pilih",
   expandAll: "Kembangkan Semua",
   collapseAll: "Tutup Semua",
+  apply: "Guna",
   axQueue: {
     reviewQueueTitle: "Barisan Semakan AI",
     filtersTitle: "Penapis",

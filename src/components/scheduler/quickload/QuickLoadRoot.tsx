@@ -110,6 +110,7 @@ import {
 } from "../workspace/api/schedulerWorkspaceApi";
 import {
   getSchedulerWeekStartDate,
+  getWeekEndDate,
   normalizeToSchedulerWeekStart,
 } from "./quickLoadDateUtils";
 import type {
@@ -405,6 +406,8 @@ export function QuickLoadRoot({
     responseFilter: "all",
     payRateFilter: "all",
     remarksFilter: "",
+    customStartDate: startDate || getSchedulerWeekStartDate(),
+    customEndDate: getWeekEndDate(startDate || getSchedulerWeekStartDate()),
   }));
 
   const availabilityOverlays = useMemo(() => {

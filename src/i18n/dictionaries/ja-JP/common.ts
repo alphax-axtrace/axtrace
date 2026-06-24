@@ -127,6 +127,7 @@ const common = {
   select: "選択",
   expandAll: "すべて展開",
   collapseAll: "すべて閉じる",
+  apply: "適用",
   axQueue: {
     reviewQueueTitle: "AIレビューキュー",
     filtersTitle: "フィルター",

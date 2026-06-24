@@ -136,6 +136,19 @@ const workspace = {
     lastMonthHelper: "เดือนที่ผ่านมา",
 
     selectedWeek: "สัปดาห์ที่เลือก",
+    week: "สัปดาห์",
+    month: "เดือน",
+    custom: "กำหนดเอง",
+
+    selectCustomRange: "เลือกช่วงวันที่",
+
+    clickDateToSelectRange: "คลิกวันที่เริ่มต้นและวันที่สิ้นสุด",
+
+    monthlySelectionHelper: "เลือกทั้งเดือน",
+
+    customRangeHelper: "เลือกช่วงวันที่แบบกำหนดเอง",
+    mode: "โหมดวันที่",
+    today: "วันนี้",
   },
 
   admin: {

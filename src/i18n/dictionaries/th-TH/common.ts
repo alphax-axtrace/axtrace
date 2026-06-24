@@ -139,6 +139,7 @@ const common = {
   select: "เลือก",
   expandAll: "ขยายทั้งหมด",
   collapseAll: "ยุบทั้งหมด",
+  apply: "นำไปใช้",
   axQueue: {
     reviewQueueTitle: "คิวตรวจสอบ AI",
     filtersTitle: "ตัวกรอง",
