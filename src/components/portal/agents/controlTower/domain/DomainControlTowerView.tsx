@@ -110,6 +110,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     risk: performanceRisk,
     loading: performanceLoading,
     error: performanceError,
+    lastRefreshed: performanceLastRefreshed,
     refresh: refreshPerformance,
   } = usePerformanceValidationData({
     tenantId,
@@ -288,6 +289,13 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
 
   const isLoading = oeeLens === "performance" ? performanceLoading : loading;
 
+  const hasRows =
+    oeeLens === "performance"
+      ? (performanceWorkCenters?.items.length ?? 0) > 0
+      : oeeLens === "quality"
+        ? oeeWorkCenterRows.length > 0
+        : !!data;
+
   if (isLoading) {
     return (
       <div className="p-4 text-sm text-slate-500">
@@ -306,7 +314,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     );
   }
 
-  if (!data) {
+  if (!hasRows) {
     return (
       <div className="p-4 text-sm text-slate-500">
         {t("controlTower.empty")}
@@ -323,7 +331,13 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
               plantFilter={plantFilter}
               kpis={filteredKpis}
               workCenters={sortedWorkCenters}
-              lastRefreshed={lastRefreshed}
+              performanceOverview={performanceOverview ?? undefined}
+              performanceRiskRows={performanceRisk?.items ?? []}
+              lastRefreshed={
+                oeeLens === "performance"
+                  ? performanceLastRefreshed
+                  : lastRefreshed
+              }
               oeeLens={oeeLens}
               onOeeLensChange={setOeeLens}
               t={t}

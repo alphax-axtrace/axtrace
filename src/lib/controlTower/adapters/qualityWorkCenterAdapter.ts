@@ -98,26 +98,34 @@ function buildQualityProducts(products: unknown): QualityProductRow[] {
       sqlChecksumSha256: toString(row.sql_checksum_sha256),
       checksumSha256: toString(row.checksum_sha256),
 
-      mitemCode: toString(row.mitem_code),
-      mitemName: toString(row.mitem_name),
+      mitemCode: toString(row.mitemCode) || toString(row.mitem_code),
+      mitemName: toString(row.mitemName) || toString(row.mitem_name),
 
-      moCode: toString(row.mo_code),
+      moCode: toString(row.moCode) || toString(row.mo_code),
 
-      processCode: toString(row.process_code),
-      processName: toString(row.process_name),
+      processCode: toString(row.processCode) || toString(row.process_code),
+      processName: toString(row.processName) || toString(row.process_name),
 
-      okQty: toNumber(row.ok_qty),
-      ngQty: toNumber(row.ng_qty),
-      outputQty: toNumber(row.total_qty),
+      okQty: toNumber(row.okQty) || toNumber(row.ok_qty),
+      ngQty: toNumber(row.ngQty) || toNumber(row.ng_qty),
+      outputQty:
+        toNumber(row.outputQty) ||
+        toNumber(row.totalQty) ||
+        toNumber(row.total_qty),
 
-      qualityRatePct: toNumber(row.quality_pct),
-      ngRatePct: toNumber(row.ng_rate_pct),
+      qualityRatePct: toNumber(row.qualityRatePct) || toNumber(row.quality_pct),
+      ngRatePct: toNumber(row.ngRatePct) || toNumber(row.ng_rate_pct),
 
-      poCount: toNumber(row.po_count),
+      poCount: toNumber(row.poCount) || toNumber(row.po_count),
 
-      moList: Array.isArray(row.mo_list) ? (row.mo_list as string[]) : [],
+      moList: Array.isArray(row.moList)
+        ? row.moList.filter((v): v is string => typeof v === "string")
+        : Array.isArray(row.mo_list)
+          ? row.mo_list.filter((v): v is string => typeof v === "string")
+          : [],
 
-      latestReportTime: toString(row.latest_report_time),
+      latestReportTime:
+        toString(row.latestReportTime) || toString(row.latest_report_time),
     };
   });
 }
