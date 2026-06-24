@@ -3614,7 +3614,7 @@ function SchedulerWorkspaceViewContent(props: {
               tenantId={tenantId}
               startDate={scheduleStartDate}
               endDate={scheduleEndDate}
-              refreshLoading={refreshLoading}
+              refreshLoading={effectiveRefreshLoading}
               autoAssignFeedbackMessage={autoAssignFeedbackMessage}
               autoAssignFeedbackTone={autoAssignFeedbackTone}
               autoAssignUndoVisible={autoAssignUndoVisible}
