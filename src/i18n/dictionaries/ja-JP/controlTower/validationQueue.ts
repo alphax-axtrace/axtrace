@@ -79,6 +79,8 @@ const controlTowerValidationQueue = {
       refresh: "更新",
       loadMore: "さらに読み込む",
       clearFilters: "フィルターをクリア",
+      generatePerformanceCases: "パフォーマンス検証ケース生成",
+      generating: "生成中...",
     },
 
     performance: {

@@ -79,6 +79,8 @@ const controlTowerValidationQueue = {
       refresh: "รีเฟรช",
       loadMore: "โหลดเพิ่มเติม",
       clearFilters: "ล้างตัวกรอง",
+      generatePerformanceCases: "สร้างเคสตรวจสอบประสิทธิภาพ",
+      generating: "กำลังสร้าง...",
     },
 
     performance: {

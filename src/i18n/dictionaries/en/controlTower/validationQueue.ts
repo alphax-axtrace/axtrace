@@ -79,6 +79,8 @@ const controlTowerValidationQueue = {
       refresh: "Refresh",
       loadMore: "Load more",
       clearFilters: "Clear filters",
+      generatePerformanceCases: "Generate Performance Cases",
+      generating: "Generating...",
     },
 
     performance: {
