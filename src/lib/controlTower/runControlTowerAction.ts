@@ -421,7 +421,77 @@ export async function runControlTowerAction(
       data,
     };
   }
+  if (domain === "availability") {
+    const adapter = resolveControlTowerAdapter(tenantId, domain);
+    const filters = input.filters ?? {};
 
+    const plant =
+      filters.plantId && filters.plantId !== "all"
+        ? filters.plantId
+        : undefined;
+
+    if (action === "availability_overview") {
+      if (!adapter.getAvailabilityOverview) {
+        return { ok: false, error: "availability_overview_not_supported" };
+      }
+
+      const data = await adapter.getAvailabilityOverview({
+        plant,
+        limit: filters.limit,
+        cursor: filters.cursor,
+      });
+
+      return { ok: true, data };
+    }
+
+    if (action === "availability_work_center") {
+      if (!adapter.getAvailabilityWorkCenters) {
+        return { ok: false, error: "availability_work_center_not_supported" };
+      }
+
+      const data = await adapter.getAvailabilityWorkCenters({
+        plant,
+        limit: filters.limit,
+        cursor: filters.cursor,
+      });
+
+      return { ok: true, data };
+    }
+
+    if (action === "availability_trace") {
+      if (!adapter.getAvailabilityTrace) {
+        return { ok: false, error: "availability_trace_not_supported" };
+      }
+
+      const data = await adapter.getAvailabilityTrace({
+        plantId: plant ?? "",
+        workCenterCode: filters.workCenterCode ?? "",
+        mitemCode: filters.mitemCode,
+        dateFrom: filters.dateFrom,
+        dateTo: filters.dateTo,
+        moCode: filters.moCode,
+        maskOperator: true,
+      });
+
+      return { ok: true, data };
+    }
+
+    if (action === "availability_validation") {
+      if (!adapter.getAvailabilityValidation) {
+        return { ok: false, error: "availability_validation_not_supported" };
+      }
+
+      const data = await adapter.getAvailabilityValidation({
+        plant,
+        limit: filters.limit,
+        cursor: filters.cursor,
+      });
+
+      return { ok: true, data };
+    }
+
+    return { ok: false, error: "unsupported_availability_action" };
+  }
   if (!tenantId) return { ok: false, error: "missing_tenant" };
   if (!domain) return { ok: false, error: "missing_domain" };
 

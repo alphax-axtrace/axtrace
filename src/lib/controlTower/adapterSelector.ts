@@ -2,6 +2,7 @@ import { getControlTowerTenantConfig } from "./tenantControlTowerConfig";
 import { createControlTowerCruAdapter } from "./adapters/controlTowerCruAdapter";
 import { createMesJsonSnapshotAdapter } from "./adapters/mesJsonSnapshotAdapter";
 import { createQualityWorkCenterAdapter } from "./adapters/qualityWorkCenterAdapter";
+import { createAvailabilityCruAdapter } from "./adapters/controlTowerAvailabilityCruAdapter";
 import type { ControlTowerAdapter, ControlTowerDomain } from "./types";
 
 export function resolveControlTowerAdapter(
@@ -20,6 +21,10 @@ export function resolveControlTowerAdapter(
 
   if (config.adapter === "control_tower_quality_cru") {
     return createQualityWorkCenterAdapter(tenantId);
+  }
+
+  if (config.adapter === "control_tower_availability_cru") {
+    return createAvailabilityCruAdapter(tenantId);
   }
 
   if (config.adapter === "mes_json_snapshot") {

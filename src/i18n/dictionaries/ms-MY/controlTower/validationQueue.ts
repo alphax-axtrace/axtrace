@@ -79,6 +79,8 @@ const controlTowerValidationQueue = {
       refresh: "Muat Semula",
       loadMore: "Muat Lagi",
       clearFilters: "Kosongkan penapis",
+      generatePerformanceCases: "Jana Kes Validasi Prestasi",
+      generating: "Menjana...",
     },
 
     performance: {

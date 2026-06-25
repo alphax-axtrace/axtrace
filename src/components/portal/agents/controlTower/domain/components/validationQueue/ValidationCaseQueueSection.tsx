@@ -160,6 +160,7 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   const adapter = useMemo(
     () => createValidationCasesAdapter(tenantId),
@@ -201,6 +202,20 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
       setLoading(false);
     }
   }, [adapter, loading, nextCursor]);
+
+  const generatePerformanceCases = useCallback(async () => {
+    setGenerating(true);
+    setError("");
+
+    try {
+      await adapter.generateMissingCases("performance");
+      await refresh();
+    } catch (caught: unknown) {
+      setError(readErrorMessage(caught));
+    } finally {
+      setGenerating(false);
+    }
+  }, [adapter, refresh]);
 
   useEffect(() => {
     void refresh();
@@ -321,15 +336,32 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              void refresh();
-            }}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            {t("controlTower.validationQueue.actions.refresh")}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => {
+                void generatePerformanceCases();
+              }}
+              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {generating
+                ? t("controlTower.validationQueue.actions.generating")
+                : t(
+                    "controlTower.validationQueue.actions.generatePerformanceCases",
+                  )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void refresh();
+              }}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              {t("controlTower.validationQueue.actions.refresh")}
+            </button>
+          </div>
         </div>
 
         {loading && items.length === 0 ? (
