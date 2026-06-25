@@ -40,7 +40,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "finance_flow",
     "asset",
     "room_control",
-    "tracey",
+    // "tracey",
     "seo_flow",
   ],
 
@@ -48,7 +48,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "scheduler",
     "workforce_insight",
     "support_hub",
-    "tracey",
+    // "tracey",
     // "opsIntake",
   ],
 
