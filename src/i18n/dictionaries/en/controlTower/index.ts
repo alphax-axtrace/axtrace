@@ -5,6 +5,7 @@ import controlTowerOee from "./oee";
 import controlTowerMvp2 from "./mvp2";
 import controlTowerValidationGuide from "./validationGuide";
 import controlTowerPerformance from "./performance";
+import controlTowerAvailability from "./availability";
 import controlTowerValidationQueue from "./validationQueue";
 
 const controlTower = {
@@ -15,6 +16,7 @@ const controlTower = {
   ...controlTowerMvp2,
   ...controlTowerValidationGuide,
   ...controlTowerPerformance,
+  ...controlTowerAvailability,
   ...controlTowerValidationQueue,
 };
 

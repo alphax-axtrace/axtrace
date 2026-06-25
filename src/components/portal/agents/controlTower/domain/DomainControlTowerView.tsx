@@ -16,7 +16,10 @@ import {
 
 import { TracePanel } from "./components/TracePanel";
 import { PerformanceTracePanel } from "./components/performance/PerformanceTracePanel";
+import { AvailabilityTracePanel } from "./components/availabililty/AvailabilityTracePanel";
 import { usePerformanceTrace } from "../hooks/usePerformanceTrace";
+import { useAvailabilityValidationData } from "../hooks/useAvailabilityValidationData";
+import { useAvailabilityTrace } from "../hooks/useAvailabilityTrace";
 import {
   ExecutiveSummaryBar,
   type OeeLens,
@@ -24,6 +27,7 @@ import {
 import { OeeTraceFilters } from "./components/oee/OeeTraceFilters";
 import { ValidationCaseQueuePanel } from "./components/validationQueue/ValidationCaseQueuePanel";
 import {
+  availabilityWorkCentersToOeeRows,
   performanceWorkCentersToOeeRows,
   qualityWorkCentersToOeeRows,
 } from "./components/oee/adapters";
@@ -127,6 +131,30 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     tenantId,
     domain,
   });
+
+  const {
+    workCenters: availabilityWorkCenters,
+    loading: availabilityLoading,
+    error: availabilityError,
+    lastRefreshed: availabilityLastRefreshed,
+    refresh: refreshAvailability,
+  } = useAvailabilityValidationData({
+    tenantId,
+    domain: "availability",
+    plantFilter,
+  });
+
+  const {
+    trace: availabilityTrace,
+    loading: availabilityTraceLoading,
+    error: availabilityTraceError,
+    loadTrace: loadAvailabilityTrace,
+    clear: clearAvailabilityTrace,
+  } = useAvailabilityTrace({
+    tenantId,
+    domain: "availability",
+  });
+
   const sortedWorkCenters = useMemo(() => {
     if (!data) return [];
 
@@ -142,11 +170,16 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   const oeeWorkCenterRows =
     oeeLens === "performance"
       ? performanceWorkCentersToOeeRows(performanceWorkCenters?.items ?? [], t)
-      : oeeLens === "quality"
-        ? isQualityWorkCenter(data)
-          ? qualityWorkCentersToOeeRows(data.items ?? [], t)
-          : []
-        : [];
+      : oeeLens === "availability"
+        ? availabilityWorkCentersToOeeRows(
+            availabilityWorkCenters?.items ?? [],
+            t,
+          )
+        : oeeLens === "quality"
+          ? isQualityWorkCenter(data)
+            ? qualityWorkCentersToOeeRows(data.items ?? [], t)
+            : []
+          : [];
 
   const filteredKpis = useMemo(() => {
     if (!data) return null;
@@ -192,7 +225,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     });
 
     setHasAutoSelected(true);
-  }, [sortedWorkCenters, hasAutoSelected]);
+  }, [data, sortedWorkCenters, hasAutoSelected]);
 
   useEffect(() => {
     if (oeeLens !== "quality") return;
@@ -259,7 +292,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     traceDateTo,
     tracePoSearch,
     tenantId,
-    domain,
+    dataDomain,
   ]);
 
   useEffect(() => {
@@ -287,14 +320,46 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     clearPerformanceTrace,
   ]);
 
-  const isLoading = oeeLens === "performance" ? performanceLoading : loading;
+  useEffect(() => {
+    if (oeeLens !== "availability") return;
+
+    if (!selected) {
+      clearAvailabilityTrace();
+      return;
+    }
+
+    void loadAvailabilityTrace({
+      plantId: selected.plantId,
+      workCenterCode: selected.workCenterCode,
+      dateFrom: traceDateFrom || undefined,
+      dateTo: traceDateTo || undefined,
+      moCode: tracePoSearch.trim() || undefined,
+    });
+  }, [
+    oeeLens,
+    selected,
+    traceDateFrom,
+    traceDateTo,
+    tracePoSearch,
+    loadAvailabilityTrace,
+    clearAvailabilityTrace,
+  ]);
+
+  const isLoading =
+    oeeLens === "performance"
+      ? performanceLoading
+      : oeeLens === "availability"
+        ? availabilityLoading
+        : loading;
 
   const hasRows =
     oeeLens === "performance"
       ? (performanceWorkCenters?.items.length ?? 0) > 0
-      : oeeLens === "quality"
-        ? oeeWorkCenterRows.length > 0
-        : !!data;
+      : oeeLens === "availability"
+        ? (availabilityWorkCenters?.items.length ?? 0) > 0
+        : oeeLens === "quality"
+          ? oeeWorkCenterRows.length > 0
+          : !!data;
 
   if (isLoading) {
     return (
@@ -304,7 +369,12 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     );
   }
 
-  const currentError = oeeLens === "performance" ? performanceError : error;
+  const currentError =
+    oeeLens === "performance"
+      ? performanceError
+      : oeeLens === "availability"
+        ? availabilityError
+        : error;
 
   if (currentError) {
     return (
@@ -336,13 +406,19 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
               lastRefreshed={
                 oeeLens === "performance"
                   ? performanceLastRefreshed
-                  : lastRefreshed
+                  : oeeLens === "availability"
+                    ? availabilityLastRefreshed
+                    : lastRefreshed
               }
               oeeLens={oeeLens}
               onOeeLensChange={setOeeLens}
               t={t}
               onRefresh={
-                oeeLens === "performance" ? refreshPerformance : refresh
+                oeeLens === "performance"
+                  ? refreshPerformance
+                  : oeeLens === "availability"
+                    ? refreshAvailability
+                    : refresh
               }
             />
 
@@ -616,6 +692,18 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                       onClearSelected={() => {
                         setSelected(null);
                         clearPerformanceTrace();
+                      }}
+                      t={t}
+                    />
+                  ) : oeeLens === "availability" ? (
+                    <AvailabilityTracePanel
+                      trace={availabilityTrace}
+                      loading={availabilityTraceLoading}
+                      error={availabilityTraceError}
+                      selectedWorkCenterCode={selected?.workCenterCode ?? null}
+                      onClearSelected={() => {
+                        setSelected(null);
+                        clearAvailabilityTrace();
                       }}
                       t={t}
                     />
