@@ -124,6 +124,7 @@ import remarkGfm from "remark-gfm";
 import { Copy, Check } from "lucide-react";
 
 import { getAppDef, type AppKey } from "./apps";
+import { getTenantAppPrompts } from "./tenantPolicy";
 import type { ChartSpec } from "./ChartBlock";
 import { getWelcomeConfig } from "./welcomeConfig";
 import WelcomeHeader from "./WelcomeHeader";
@@ -224,6 +225,7 @@ export type SharedTaskLogItem = {
 };
 
 type Props = {
+  tenantLabel?: string;
   appKey: AppKey;
   appName: string;
   conversationId: string;
@@ -1122,6 +1124,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   {
     appKey,
     appName,
+    tenantLabel,
     conversationId,
     setConversationId,
     setInspectorCharts,
@@ -1220,7 +1223,13 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const [, setRecallIdx] = useState<number>(-1);
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
-  const quickPrompts: readonly string[] = appDef.prompts ?? [];
+
+  const quickPrompts = useMemo(() => {
+    return [
+      ...(appDef.prompts ?? []),
+      ...getTenantAppPrompts(tenantLabel, appKey),
+    ];
+  }, [appDef.prompts, appKey, tenantLabel]);
 
   const welcomeMsg = useMemo<Msg>(() => {
     const w = buildWelcome(appKey, appName, lang, t("common.tip"));

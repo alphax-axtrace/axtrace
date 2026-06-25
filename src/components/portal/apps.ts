@@ -100,11 +100,11 @@ export const APPS: readonly AppDef[] = [
       "what is ai traceability for axtrace",
       "axtrace pricing plan",
 
-      "Show enterprise quality evidence review",
-      "Show traceability coverage by plant",
-      "Trace JO JC26001266",
-      "Trace JO JC26000748",
-      "Trace JO JC26001367"
+      // "Show enterprise quality evidence review",
+      // "Show traceability coverage by plant",
+      // "Trace JO JC26001266",
+      // "Trace JO JC26000748",
+      // "Trace JO JC26001367"
 
     ],
   },

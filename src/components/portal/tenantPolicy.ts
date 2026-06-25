@@ -40,7 +40,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "finance_flow",
     "asset",
     "room_control",
-    // "tracey",
+    "tracey",
     "seo_flow",
   ],
 
@@ -48,32 +48,62 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "scheduler",
     "workforce_insight",
     "support_hub",
-    // "tracey",
+    "tracey",
     // "opsIntake",
   ],
 
   armstrong: [
     "control_tower",
-//    "opsIntake",
+    //    "opsIntake",
     "support_hub",
     "tracey",
-//    "asset",
-//    "workforce_insight",
+    //    "asset",
+    //    "workforce_insight",
   ],
 
   alphaxtec: [
     "finance_flow",
     "tracey",
     "scheduler",
-//    "control_tower",
+    //    "control_tower",
     "sales_traction",
     "claims",
-//    "hr",
-//    "workforce_insight",
-//    "asset",
-//    "room_control",
-//    "seo_flow",
+    //    "hr",
+    //    "workforce_insight",
+    //    "asset",
+    //    "room_control",
+    //    "seo_flow",
     "opsIntake",
     "support_hub",
   ],
 };
+
+
+export const TENANT_APP_PROMPTS: Partial<
+  Record<string, Partial<Record<AppKey, readonly string[]>>>
+> = {
+  armstrong: {
+    tracey: [
+      "Show enterprise quality evidence review",
+      "Show traceability coverage by plant",
+      "Trace JO JC26001266",
+      "Trace JO JC26000748",
+      "Trace JO JC26001367",
+    ],
+  },
+};
+
+export function getTenantAppPrompts(
+  tenant: string | null | undefined,
+  appKey: AppKey,
+): readonly string[] {
+  const tenantText = String(tenant ?? "").trim().toLowerCase();
+
+  const matchedTenant = Object.keys(TENANT_APP_PROMPTS).find((key) =>
+    tenantText.startsWith(key),
+  );
+
+  return matchedTenant
+    ? TENANT_APP_PROMPTS[matchedTenant]?.[appKey] ?? []
+    : [];
+}

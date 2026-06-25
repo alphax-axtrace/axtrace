@@ -38,7 +38,7 @@
    ====================================================================== */
 
 import React, { useMemo, useRef, useState, useEffect, useSyncExternalStore } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation"; 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import {
   Menu,
@@ -151,21 +151,21 @@ function TaskLogMini() {
                     task.status === "done"
                       ? "rgba(34,197,94,0.12)"
                       : task.status === "error"
-                      ? "rgba(239,68,68,0.12)"
-                      : "rgba(59,130,246,0.12)",
+                        ? "rgba(239,68,68,0.12)"
+                        : "rgba(59,130,246,0.12)",
                   border:
                     task.status === "done"
                       ? "1px solid rgba(34,197,94,0.28)"
                       : task.status === "error"
-                      ? "1px solid rgba(239,68,68,0.28)"
-                      : "1px solid rgba(59,130,246,0.28)",
+                        ? "1px solid rgba(239,68,68,0.28)"
+                        : "1px solid rgba(59,130,246,0.28)",
                 }}
               >
                 {task.status === "done"
                   ? t("appShell.done")
                   : task.status === "error"
-                  ? t("appShell.error")
-                  : t("appShell.running")}
+                    ? t("appShell.error")
+                    : t("appShell.running")}
               </span>
             </div>
           </div>
@@ -185,11 +185,11 @@ export default function AppShell({
   forcedAppKey,
 }: AppShellProps) {
 
-const { t } = useI18n();
+  const { t } = useI18n();
 
-const router = useRouter();
-const pathname = usePathname();
-const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const {
     mode,
@@ -203,26 +203,26 @@ const searchParams = useSearchParams();
 
   const tenantLabel = useTenantLabel();
 
-const fallbackKey = "opsIntake" as AppKey;
+  const fallbackKey = "opsIntake" as AppKey;
 
-const selectedAppKey: AppKey = useMemo(() => {
-  if (forcedAppKey) return forcedAppKey;
+  const selectedAppKey: AppKey = useMemo(() => {
+    if (forcedAppKey) return forcedAppKey;
 
-  const rawApp = searchParams?.get("app");
-  const matchedApp = APPS.find((app) => app.key === rawApp);
+    const rawApp = searchParams?.get("app");
+    const matchedApp = APPS.find((app) => app.key === rawApp);
 
-  return matchedApp?.key ?? fallbackKey;
-}, [forcedAppKey, searchParams]);
+    return matchedApp?.key ?? fallbackKey;
+  }, [forcedAppKey, searchParams]);
 
-const selectedApp = useMemo(() => {
-  const app = APPS.find((a) => a.key === selectedAppKey);
+  const selectedApp = useMemo(() => {
+    const app = APPS.find((a) => a.key === selectedAppKey);
 
-  if (!app) {
-    throw new Error(`[AppShell] Unknown appKey=${selectedAppKey}`);
-  }
+    if (!app) {
+      throw new Error(`[AppShell] Unknown appKey=${selectedAppKey}`);
+    }
 
-  return app;
-}, [selectedAppKey]);
+    return app;
+  }, [selectedAppKey]);
 
   const appDisplayName = useMemo(() => {
     if (!selectedApp) return "";
@@ -280,19 +280,19 @@ const selectedApp = useMemo(() => {
       const i = localStorage.getItem(uiStorageKey("inspectorCollapsed"));
       if (s === "1") setSidebarCollapsed(true);
       if (i === "1") setInspectorCollapsed(true);
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
     try {
       localStorage.setItem(uiStorageKey("sidebarCollapsed"), sidebarCollapsed ? "1" : "0");
-    } catch {}
+    } catch { }
   }, [sidebarCollapsed]);
 
   useEffect(() => {
     try {
       localStorage.setItem(uiStorageKey("inspectorCollapsed"), inspectorCollapsed ? "1" : "0");
-    } catch {}
+    } catch { }
   }, [inspectorCollapsed]);
 
   useEffect(() => {
@@ -326,19 +326,19 @@ const selectedApp = useMemo(() => {
       body.style.touchAction = prevTouchAction;
     };
   }, [anyDrawerOpen]);
-useEffect(() => {
-  if (!sidebarOpen && !inspectorOpen) return;
+  useEffect(() => {
+    if (!sidebarOpen && !inspectorOpen) return;
 
-  const handleEsc = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      setSidebarOpen(false);
-      setInspectorOpen(false);
-    }
-  };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+        setInspectorOpen(false);
+      }
+    };
 
-  window.addEventListener("keydown", handleEsc);
-  return () => window.removeEventListener("keydown", handleEsc);
-}, [sidebarOpen, inspectorOpen]);
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [sidebarOpen, inspectorOpen]);
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -354,7 +354,7 @@ useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
       localStorage.setItem(key, audience);
-    } catch {}
+    } catch { }
   }, [selectedAppKey, audience]);
 
   const modeLabel = mode === "operational" ? t("common.operational") : t("common.conversational");
@@ -398,25 +398,25 @@ useEffect(() => {
     };
   }, []);
 
-function onSelectApp(nextKey: AppKey) {
-  const params = new URLSearchParams(searchParams?.toString() ?? "");
-  params.set("app", nextKey);
+  function onSelectApp(nextKey: AppKey) {
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    params.set("app", nextKey);
 
-  const nextUrl = params.toString()
-    ? `${pathname}?${params.toString()}`
-    : pathname;
+    const nextUrl = params.toString()
+      ? `${pathname}?${params.toString()}`
+      : pathname;
 
-  router.replace(nextUrl, { scroll: false });
+    router.replace(nextUrl, { scroll: false });
 
-  setConversationIdState("");
-  setInspectorCharts([]);
-  setInspectorChartJsonRaw("");
+    setConversationIdState("");
+    setInspectorCharts([]);
+    setInspectorChartJsonRaw("");
 
-  setSidebarOpen(false);
-  setWorkspaceStatus({ isThinking: false, seconds: 0, label: t("common.ready") });
+    setSidebarOpen(false);
+    setWorkspaceStatus({ isThinking: false, seconds: 0, label: t("common.ready") });
 
-  hydrateChatFromLastExecution();
-}
+    hydrateChatFromLastExecution();
+  }
 
   async function onAudienceChange(next: AudienceMode) {
     setAudience(next);
@@ -446,30 +446,30 @@ function onSelectApp(nextKey: AppKey) {
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-        <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar
-            selectedKey={selectedAppKey}
-            onSelect={onSelectApp}
-            collapsed={sidebarCollapsed}
-            tenantLabel={tenantLabel}
-          />
-        </div>
+          <div className="min-w-0 flex-1 h-full overflow-hidden">
+            <Sidebar
+              selectedKey={selectedAppKey}
+              onSelect={onSelectApp}
+              collapsed={sidebarCollapsed}
+              tenantLabel={tenantLabel}
+            />
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed((v) => !v)}
-          aria-label={
-            sidebarCollapsed ? t("appShell.expandSidebar") : t("appShell.collapseSidebar")
-          }
-          className={[
-            "absolute -right-3 top-4 z-20",
-            "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
-            "flex items-center justify-center",
-          ].join(" ")}
-          style={{ borderColor: "var(--ax-border-active)" }}
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={
+              sidebarCollapsed ? t("appShell.expandSidebar") : t("appShell.collapseSidebar")
+            }
+            className={[
+              "absolute -right-3 top-4 z-20",
+              "h-7 w-7 rounded-full border shadow-sm",
+              "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
+              "flex items-center justify-center",
+            ].join(" ")}
+            style={{ borderColor: "var(--ax-border-active)" }}
           >
-          {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         </div>
       )}
@@ -493,63 +493,63 @@ function onSelectApp(nextKey: AppKey) {
             className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
             style={{ borderColor: "var(--ax-border-active)" }}
           >
-          <div className="min-w-0 flex items-center gap-2">
-            <div className="font-semibold truncate">{appDisplayName}</div>
-            <div className="text-xs opacity-60">• {modeLabel}</div>
-          </div>
+            <div className="min-w-0 flex items-center gap-2">
+              <div className="font-semibold truncate">{appDisplayName}</div>
+              <div className="text-xs opacity-60">• {modeLabel}</div>
+            </div>
 
-<InteractionModeSwitch
-  supportedModes={
-    selectedAppKey
-      ? APP_MODE_SUPPORT[selectedAppKey]
-      : ["operational"]
-  }
-/>
+            <InteractionModeSwitch
+              supportedModes={
+                selectedAppKey
+                  ? APP_MODE_SUPPORT[selectedAppKey]
+                  : ["operational"]
+              }
+            />
 
-          <div className="text-xs opacity-70" title={workspaceStatus.label}>
-            {workspaceStatus.label}
-          </div>
+            <div className="text-xs opacity-70" title={workspaceStatus.label}>
+              {workspaceStatus.label}
+            </div>
           </div>
         )}
 
-      {/* Mobile top bar */}
-      {!isMiniMode && (
-        <div
-          className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
-          style={{ borderColor: "var(--ax-border-active)" }}
-        >
-          <button
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-            onClick={() => setSidebarOpen(true)}
-            aria-label={t("appShell.openApps")}
-            type="button"
+        {/* Mobile top bar */}
+        {!isMiniMode && (
+          <div
+            className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
+            style={{ borderColor: "var(--ax-border-active)" }}
           >
-            <Menu size={18} />
-          </button>
+            <button
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+              onClick={() => setSidebarOpen(true)}
+              aria-label={t("appShell.openApps")}
+              type="button"
+            >
+              <Menu size={18} />
+            </button>
 
-          <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-            {appDisplayName || "Tracey"} <span className="opacity-60">• {modeLabel}</span>
-          </div>
+            <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
+              {appDisplayName || "Tracey"} <span className="opacity-60">• {modeLabel}</span>
+            </div>
 
-          <div className="shrink-0">
-<InteractionModeSwitch
-  compact
-  supportedModes={
-    selectedAppKey
-      ? APP_MODE_SUPPORT[selectedAppKey]
-      : ["operational"]
-  }
-/>
-          </div>
+            <div className="shrink-0">
+              <InteractionModeSwitch
+                compact
+                supportedModes={
+                  selectedAppKey
+                    ? APP_MODE_SUPPORT[selectedAppKey]
+                    : ["operational"]
+                }
+              />
+            </div>
 
-          <button
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-            onClick={() => setInspectorOpen(true)}
-            aria-label={t("appShell.openInspector")}
-            type="button"
-          >
-            <Settings2 size={18} />
-          </button>
+            <button
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+              onClick={() => setInspectorOpen(true)}
+              aria-label={t("appShell.openInspector")}
+              type="button"
+            >
+              <Settings2 size={18} />
+            </button>
           </div>
         )}
 
@@ -560,6 +560,7 @@ function onSelectApp(nextKey: AppKey) {
             ref={(node) => {
               chatPanelRef.current = node;
             }}
+            tenantLabel={tenantLabel}
             appKey={selectedApp.key}
             appName={appDisplayName}
             conversationId={conversationId}
@@ -599,61 +600,61 @@ function onSelectApp(nextKey: AppKey) {
         </div>
       </div>
 
-    {/* DESKTOP INSPECTOR */}
-    {!isMiniMode && (
-      <div
-        className={[
-          "hidden lg:flex h-full shrink-0 border-l relative",
-          "transition-[width] duration-200 ease-out",
-          inspectorCollapsed ? "w-[56px]" : "w-[360px]",
-        ].join(" ")}
-        style={{ borderColor: "var(--ax-border-active)" }}
-      >
-        <button
-          type="button"
-          onClick={() => setInspectorCollapsed((v) => !v)}
-          aria-label={
-            inspectorCollapsed ? t("appShell.expandInspector") : t("appShell.collapseInspector")
-          }
+      {/* DESKTOP INSPECTOR */}
+      {!isMiniMode && (
+        <div
           className={[
-            "absolute -left-3 top-4 z-20",
-            "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
-            "flex items-center justify-center",
+            "hidden lg:flex h-full shrink-0 border-l relative",
+            "transition-[width] duration-200 ease-out",
+            inspectorCollapsed ? "w-[56px]" : "w-[360px]",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-          {inspectorCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
-        </button>
+          <button
+            type="button"
+            onClick={() => setInspectorCollapsed((v) => !v)}
+            aria-label={
+              inspectorCollapsed ? t("appShell.expandInspector") : t("appShell.collapseInspector")
+            }
+            className={[
+              "absolute -left-3 top-4 z-20",
+              "h-7 w-7 rounded-full border shadow-sm",
+              "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
+              "flex items-center justify-center",
+            ].join(" ")}
+            style={{ borderColor: "var(--ax-border-active)" }}
+          >
+            {inspectorCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+          </button>
 
-        {inspectorCollapsed ? (
-          <div className="w-full h-full flex flex-col items-center pt-14">
-            <button
-              type="button"
-              onClick={() => setInspectorCollapsed(false)}
-              aria-label={t("appShell.openInspector")}
-              title={t("inspector.title")}
-              className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
-            >
-              <Settings2 size={18} className="opacity-80" />
-            </button>
-          </div>
-        ) : (
-          <div className="min-w-0 flex-1 h-full overflow-y-auto">
-            <InspectorPanel
-              appKey={selectedApp.key}
-              appName={appDisplayName}
-              conversationId={conversationId}
-              charts={inspectorCharts}
-              chartJsonRaw={inspectorChartJsonRaw}
-              audience={selectedApp.key === "hr" ? audience : undefined}
-              onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
-              isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
-              taskLog={inspectorTaskLog}
-              onInsertPrompt={handleInsertPrompt}
-            />
-          </div>
-        )}
+          {inspectorCollapsed ? (
+            <div className="w-full h-full flex flex-col items-center pt-14">
+              <button
+                type="button"
+                onClick={() => setInspectorCollapsed(false)}
+                aria-label={t("appShell.openInspector")}
+                title={t("inspector.title")}
+                className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
+              >
+                <Settings2 size={18} className="opacity-80" />
+              </button>
+            </div>
+          ) : (
+            <div className="min-w-0 flex-1 h-full overflow-y-auto">
+              <InspectorPanel
+                appKey={selectedApp.key}
+                appName={appDisplayName}
+                conversationId={conversationId}
+                charts={inspectorCharts}
+                chartJsonRaw={inspectorChartJsonRaw}
+                audience={selectedApp.key === "hr" ? audience : undefined}
+                onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
+                isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
+                taskLog={inspectorTaskLog}
+                onInsertPrompt={handleInsertPrompt}
+              />
+            </div>
+          )}
         </div>
       )}
 

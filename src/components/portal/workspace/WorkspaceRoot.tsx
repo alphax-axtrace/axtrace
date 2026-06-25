@@ -215,7 +215,7 @@ export default function WorkspaceRoot({
       const i = localStorage.getItem(uiStorageKey("inspectorCollapsed"));
       if (s === "1") setSidebarCollapsed(true);
       if (i === "1") setInspectorCollapsed(true);
-    } catch {}
+    } catch { }
   }, []);
 
   // Persist desktop collapse
@@ -225,7 +225,7 @@ export default function WorkspaceRoot({
         uiStorageKey("sidebarCollapsed"),
         sidebarCollapsed ? "1" : "0",
       );
-    } catch {}
+    } catch { }
   }, [sidebarCollapsed]);
 
   useEffect(() => {
@@ -234,7 +234,7 @@ export default function WorkspaceRoot({
         uiStorageKey("inspectorCollapsed"),
         inspectorCollapsed ? "1" : "0",
       );
-    } catch {}
+    } catch { }
   }, [inspectorCollapsed]);
 
   // Mount/unmount with animation timing
@@ -292,7 +292,7 @@ export default function WorkspaceRoot({
     try {
       const key = audienceStorageKey(activeAppKey);
       localStorage.setItem(key, audience);
-    } catch {}
+    } catch { }
   }, [activeAppKey, audience]);
 
   function onSelectApp(nextKey: AppKey) {
@@ -532,6 +532,7 @@ export default function WorkspaceRoot({
               ref={chatRef}
               appKey={selectedApp.key}
               appName={resolvedAppName}
+              tenantLabel={tenantLabel}
               conversationId={conversationId}
               setConversationId={setConversationId}
               setInspectorCharts={setInspectorCharts}
