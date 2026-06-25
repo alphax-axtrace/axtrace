@@ -2,7 +2,12 @@
 // CORE DOMAIN TYPES
 // =============================
 
-export type ControlTowerDomain = "mes" | "erp" | "ot" | "quality_work_center";
+export type ControlTowerDomain =
+  | "mes"
+  | "erp"
+  | "ot"
+  | "quality_work_center"
+  | "availability";
 
 export type ControlTowerAction =
   | "overview"
@@ -12,7 +17,11 @@ export type ControlTowerAction =
   | "performance_overview"
   | "performance_work_center"
   | "mo_performance_risk"
-  | "performance_trace";
+  | "performance_trace"
+  | "availability_overview"
+  | "availability_work_center"
+  | "availability_trace"
+  | "availability_validation";
 
 type ControlTowerAdapterKey =
   | "mes_json_snapshot"
@@ -20,7 +29,8 @@ type ControlTowerAdapterKey =
   | "ot_json_snapshot"
   | "control_tower_cru"
   | "control_tower_quality_cru"
-  | "control_tower_performance_cru";
+  | "control_tower_performance_cru"
+  | "control_tower_availability_cru";
 
 export type ControlTowerTenantConfig = {
   tenantId: string;
@@ -497,6 +507,192 @@ export type PerformanceTraceResponse = {
   cursor?: string;
 };
 
+// =============================
+// AVAILABILITY MVP1 VIEW MODEL
+// =============================
+
+export type AvailabilityOverviewRow = {
+  plant: string;
+  plantCode?: string;
+  plantName?: string;
+
+  kpiLabel?: string;
+  formula?: string;
+  availabilityFormula?: string;
+
+  runtimeHours: number;
+  holdHour: number;
+  trackedHour: number;
+
+  plannedProductionHour: number;
+  productionUtilizationPct: number;
+  availabilityPct: number;
+
+  runtimeCount: number;
+  noRuntimeCount: number;
+  calculatedRuntimeCount: number;
+  longRuntimeReviewCount: number;
+  masterDataReviewCount: number;
+  openRuntimeReviewCount: number;
+  reviewRequiredCount: number;
+
+  rawEvidenceCount: number;
+  latestActivityTime?: string;
+
+  source?: string;
+  sourceType?: string;
+  jobId?: string;
+
+  createdAt?: string;
+  updatedAt?: string;
+  lastIngestedAt?: string;
+};
+
+export type AvailabilityWorkCenterRow = AvailabilityOverviewRow & {
+  workCenterId?: string;
+  workCenterCode: string;
+  workCenterName?: string;
+
+  workcenterMasterOkCount: number;
+  workcenterMasterReviewCount: number;
+};
+
+export type AvailabilityTraceRow = {
+  plant: string;
+  plantCode?: string;
+  plantName?: string;
+
+  runtimeId?: string;
+  reportId?: string;
+  workDate?: string;
+
+  runtimeWorkstationId?: string;
+  runtimeWorkstationCode?: string;
+
+  workStartTime?: string;
+  workEndTime?: string;
+
+  runtimeHours: number;
+  holdHour: number;
+
+  reportWipQty: number;
+  totalRuntimeWipQty: number;
+
+  allocatedRuntimeHour: number;
+  allocatedHoldHour: number;
+
+  reportBillNo?: string;
+  reportDate?: string;
+
+  cMoId?: string;
+  joNo?: string;
+  moCode?: string;
+  erpNo?: string;
+  soNo?: string;
+  moState?: string;
+
+  mMitemId?: string;
+  productCode?: string;
+  productName?: string;
+  mitemCode?: string;
+  mitemName?: string;
+
+  processCode?: string;
+  processName?: string;
+
+  workCenterCode?: string;
+  workCenterName?: string;
+
+  workstationCode?: string;
+  workstationName?: string;
+
+  okQty: number;
+  ngQty: number;
+  totalQty: number;
+
+  matchStatus?: string;
+
+  rawEvidenceSk?: string;
+  sourceFile?: string;
+  sourceRowIndex?: number;
+
+  source?: string;
+  sourceType?: string;
+  sourceTable?: string;
+  jobId?: string;
+
+  createdAt?: string;
+  updatedAt?: string;
+  lastIngestedAt?: string;
+};
+
+export type AvailabilityValidationRow = {
+  runtimeId?: string;
+  workDate?: string;
+
+  workstationId?: string;
+  workstationCode?: string;
+
+  workStartTime?: string;
+  workEndTime?: string;
+
+  runtimeHours: number;
+  holdHour: number;
+
+  matchedWipCount: number;
+  matchedReportCount: number;
+
+  minDiffSeconds: number;
+  avgDiffSeconds: number;
+  maxDiffSeconds: number;
+
+  validationStatus?: string;
+  severity?: string;
+  queueStatus?: string;
+  createValidationCase: boolean;
+
+  rawEvidenceSk?: string;
+  sourceFile?: string;
+  sourceRowIndex?: number;
+
+  source?: string;
+  sourceType?: string;
+  sourceTable?: string;
+  jobId?: string;
+
+  createdAt?: string;
+  updatedAt?: string;
+  lastIngestedAt?: string;
+};
+
+export type AvailabilityOverviewResponse = {
+  domain: "mes";
+  action: "availability_overview";
+  items: AvailabilityOverviewRow[];
+  cursor?: string;
+};
+
+export type AvailabilityWorkCenterResponse = {
+  domain: "mes";
+  action: "availability_work_center";
+  items: AvailabilityWorkCenterRow[];
+  cursor?: string;
+};
+
+export type AvailabilityTraceResponse = {
+  domain: "mes";
+  action: "availability_trace";
+  items: AvailabilityTraceRow[];
+  cursor?: string;
+};
+
+export type AvailabilityValidationResponse = {
+  domain: "mes";
+  action: "availability_validation";
+  items: AvailabilityValidationRow[];
+  cursor?: string;
+};
+
 export type ControlTowerResponse =
   | MesOverviewResponse
   | MesTraceResponse
@@ -504,7 +700,11 @@ export type ControlTowerResponse =
   | PerformanceOverviewResponse
   | PerformanceWorkCenterResponse
   | MoPerformanceRiskResponse
-  | PerformanceTraceResponse;
+  | PerformanceTraceResponse
+  | AvailabilityOverviewResponse
+  | AvailabilityWorkCenterResponse
+  | AvailabilityTraceResponse
+  | AvailabilityValidationResponse;
 
 // =============================
 // VALIDATION MVP2
@@ -586,6 +786,7 @@ export type ValidationGenerationResponse = {
   total_candidates: number;
   quality_candidates?: number;
   performance_candidates?: number;
+  availability_candidates?: number;
 };
 
 export type ControlTowerTraceParams = {
@@ -600,11 +801,33 @@ export type ControlTowerTraceParams = {
 
 export type ControlTowerAdapter = {
   getOverview: () => Promise<MesOverviewResponse>;
+
   getTrace: (params: ControlTowerTraceParams) => Promise<MesTraceResponse>;
 
-  // NEW OPTIONAL EXTENSION (IMPORTANT)
   getQualityWorkCenters?: (params: {
     plant?: string;
     limit?: number;
   }) => Promise<QualityWorkCenterResponse>;
+
+  getAvailabilityOverview?: (params: {
+    plant?: string;
+    limit?: number;
+    cursor?: string;
+  }) => Promise<AvailabilityOverviewResponse>;
+
+  getAvailabilityWorkCenters?: (params: {
+    plant?: string;
+    limit?: number;
+    cursor?: string;
+  }) => Promise<AvailabilityWorkCenterResponse>;
+
+  getAvailabilityTrace?: (
+    params: ControlTowerTraceParams,
+  ) => Promise<AvailabilityTraceResponse>;
+
+  getAvailabilityValidation?: (params: {
+    plant?: string;
+    limit?: number;
+    cursor?: string;
+  }) => Promise<AvailabilityValidationResponse>;
 };

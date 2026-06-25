@@ -1,7 +1,8 @@
 import type {
-  QualityWorkCenterRow,
+  AvailabilityWorkCenterRow,
   MoPerformanceRiskRow,
   PerformanceWorkCenterRow,
+  QualityWorkCenterRow,
 } from "@/lib/controlTower/types";
 import { formatInt, formatNumber, formatPercent } from "@/lib/utils/number";
 import type { OeeMetricWorkCenterRow } from "./types";
@@ -173,6 +174,53 @@ export function performanceWorkCentersToOeeRows(
         ],
       },
     ],
+  }));
+}
+
+export function availabilityWorkCentersToOeeRows(
+  rows: AvailabilityWorkCenterRow[],
+  t: (key: string) => string,
+): OeeMetricWorkCenterRow[] {
+  return rows.map((row) => ({
+    id: `${row.plant}_${row.workCenterCode}`,
+    plantId: row.plant,
+    workCenterCode: row.workCenterCode,
+    workCenterName: row.workCenterName,
+    latestActivityTime: row.latestActivityTime,
+
+    metrics: [
+      {
+        label: t("controlTower.availability.productionUtilizationPct"),
+        value: `${row.productionUtilizationPct.toFixed(1)}%`,
+        tone:
+          row.reviewRequiredCount > 0
+            ? "warning"
+            : row.productionUtilizationPct >= 80
+              ? "good"
+              : "default",
+      },
+      {
+        label: t("controlTower.availability.runtimeHours"),
+        value: row.runtimeHours.toFixed(1),
+      },
+      {
+        label: t("controlTower.availability.plannedProductionHour"),
+        value: row.plannedProductionHour.toFixed(1),
+      },
+      {
+        label: t("controlTower.availability.reviewRequiredCount"),
+        value: row.reviewRequiredCount.toLocaleString(),
+        tone: row.reviewRequiredCount > 0 ? "warning" : "good",
+      },
+    ],
+
+    children: [],
+
+    source: {
+      source: row.source ?? "",
+      sourceType: row.sourceType ?? "",
+      jobId: row.jobId ?? "",
+    },
   }));
 }
 
