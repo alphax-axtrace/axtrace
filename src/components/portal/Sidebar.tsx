@@ -66,6 +66,7 @@ import {
   RotateCcw,
   TrendingUp,
   LifeBuoy,
+  HandCoins
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import { getTenantBrandingFromBrowser } from "./tenantBranding";
@@ -105,6 +106,8 @@ function iconFor(key: AppKey) {
       return PersonStanding;
     case "finance_flow":
       return BadgeDollarSign;
+    case "payroll":
+      return HandCoins;
     case "seo_flow":
       return Sparkles;
     case "scheduler":
@@ -284,6 +287,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.hrAgent");
     case "finance_flow":
       return t("platform.financeAgent");
+    case "payroll":
+      return t("platform.payrollAgent");
     case "seo_flow":
       return t("platform.aiSeoAgent");
     case "scheduler":
@@ -391,7 +396,7 @@ export default function Sidebar({
                 "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
                 "text-neutral-500 hover:text-neutral-900",
                 groupKey === "pinned" &&
-                  "cursor-default hover:text-neutral-500",
+                "cursor-default hover:text-neutral-500",
               )}
             >
               <span>{title}</span>
@@ -566,7 +571,7 @@ export default function Sidebar({
   useEffect(() => {
     try {
       window.localStorage.setItem(pinnedStorageKey, JSON.stringify(pinnedKeys));
-    } catch {}
+    } catch { }
   }, [pinnedStorageKey, pinnedKeys]);
 
   function resetPinned() {
@@ -726,8 +731,10 @@ export default function Sidebar({
       >
         <div
           className={cx(
-            "flex items-center",
-            isCollapsed ? "justify-center" : "justify-between gap-2",
+            "flex",
+            isCollapsed
+              ? "flex-col items-center gap-2"
+              : "items-center justify-between gap-2",
           )}
         >
           <SettingsButton
@@ -736,17 +743,22 @@ export default function Sidebar({
             tenantLabel={effectiveTenantLabel}
           />
 
-          {!isCollapsed && showLogout && (
+          {showLogout && (
             <button
               type="button"
               onClick={doLogout}
-              className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-xs font-medium text-white shadow-sm transition-colors hover:opacity-90"
+              className={cx(
+                "inline-flex h-9 items-center text-xs font-medium shadow-sm transition-colors hover:opacity-90",
+                isCollapsed
+                  ? "w-9 justify-center rounded-xl text-white"
+                  : "gap-2 rounded-full px-3 text-white",
+              )}
               style={{ backgroundColor: "#dc2626" }}
               aria-label={t("platform.logout")}
               title={t("platform.logout")}
             >
               <LogOut size={14} />
-              <span>{t("platform.logout")}</span>
+              {!isCollapsed ? <span>{t("platform.logout")}</span> : null}
             </button>
           )}
         </div>
