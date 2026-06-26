@@ -61,6 +61,31 @@ const payroll = {
     blockerCount: "Blockers",
     snapshotCount: "Workers in Snapshot",
     canGeneratePreview: "Can Generate Preview",
+
+    packageMissing: {
+      title: "Payroll package is missing",
+      description: "Assign a payroll package before exporting payroll.",
+    },
+    payTypeMissing: {
+      title: "Pay type is missing",
+      description: "Configure the worker's pay type in Worker Master.",
+    },
+    monthlySalaryMissing: {
+      title: "Monthly salary is missing",
+      description: "Enter the worker's monthly salary in Worker Master.",
+    },
+    hourlyRateMissing: {
+      title: "Hourly rate is missing",
+      description: "Enter the worker's hourly rate in Worker Master.",
+    },
+    workingPackageMissing: {
+      title: "Working package is missing",
+      description: "Assign a working package before generating payroll.",
+    },
+    unknownIssue: {
+      title: "Payroll issue found",
+      description: "Review this worker's payroll setup before exporting.",
+    },
   },
 
   preview: {
@@ -72,7 +97,7 @@ const payroll = {
   table: {
     worker: "Worker",
     workerId: "Worker ID",
-    payrollPackage: "Payroll Package",
+    payrollPackage: "Working Package",
     payType: "Pay Type",
     workedHours: "Worked Hours",
     workedDays: "Worked Days",
@@ -119,6 +144,12 @@ const payroll = {
     loading: "Loading payroll data...",
     exporting: "Exporting...",
     errorTitle: "Unable to load payroll data",
+  },
+
+  common: {
+    workingPackage: {
+      days: "{{count}} Days",
+    },
   },
 };
 

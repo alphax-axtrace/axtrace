@@ -7,7 +7,7 @@ const payroll = {
   actions: {
     refresh: "Muat Semula",
     createCycle: "Cipta Kitaran Gaji",
-    generateSnapshot: "Jana Snapshot",
+    generatePayroll: "Jana Penggajian",
     validate: "Jalankan Pengesahan",
     generatePreview: "Jana Pratonton",
     export: "Eksport",
@@ -24,13 +24,15 @@ const payroll = {
     startDate: "Tarikh Mula",
     endDate: "Tarikh Tamat",
     status: "Status",
+    rule: "Peraturan Kitaran",
     currency: "Mata Wang",
+    nextCycle: "Kitaran Seterusnya",
   },
 
   toolbar: {
     status: "Status",
     payType: "Jenis Gaji",
-    search: "Cari pekerja, ID, pakej, amaran...",
+    search: "Cari pekerja, ID, pakej kerja, amaran...",
     all: "Semua",
   },
 
@@ -59,6 +61,31 @@ const payroll = {
     blockerCount: "Sekatan",
     snapshotCount: "Pekerja dalam Snapshot",
     canGeneratePreview: "Boleh Jana Pratonton",
+
+    packageMissing: {
+      title: "Pakej gaji tiada",
+      description: "Tetapkan pakej gaji sebelum mengeksport penggajian.",
+    },
+    payTypeMissing: {
+      title: "Jenis gaji tiada",
+      description: "Konfigurasikan jenis gaji pekerja dalam Data Induk Pekerja.",
+    },
+    monthlySalaryMissing: {
+      title: "Gaji bulanan tiada",
+      description: "Masukkan gaji bulanan pekerja dalam Data Induk Pekerja.",
+    },
+    hourlyRateMissing: {
+      title: "Kadar setiap jam tiada",
+      description: "Masukkan kadar setiap jam pekerja dalam Data Induk Pekerja.",
+    },
+    workingPackageMissing: {
+      title: "Pakej kerja tiada",
+      description: "Tetapkan pakej kerja sebelum menjana penggajian.",
+    },
+    unknownIssue: {
+      title: "Isu penggajian ditemui",
+      description: "Semak konfigurasi penggajian pekerja ini sebelum mengeksport.",
+    },
   },
 
   preview: {
@@ -70,7 +97,7 @@ const payroll = {
   table: {
     worker: "Pekerja",
     workerId: "ID Pekerja",
-    payrollPackage: "Pakej Gaji",
+    payrollPackage: "Pakej Kerja",
     payType: "Jenis Gaji",
     workedHours: "Jam Bekerja",
     workedDays: "Hari Bekerja",
@@ -117,6 +144,12 @@ const payroll = {
     loading: "Memuatkan data penggajian...",
     exporting: "Sedang mengeksport...",
     errorTitle: "Tidak dapat memuatkan data penggajian",
+  },
+
+  common: {
+    workingPackage: {
+      days: "{{count}} hari",
+    },
   },
 };
 

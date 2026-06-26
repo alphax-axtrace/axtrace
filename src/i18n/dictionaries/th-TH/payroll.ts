@@ -7,7 +7,7 @@ const payroll = {
   actions: {
     refresh: "รีเฟรช",
     createCycle: "สร้างรอบเงินเดือน",
-    generateSnapshot: "สร้าง Snapshot",
+    generatePayroll: "สร้างข้อมูลเงินเดือน",
     validate: "ตรวจสอบข้อมูล",
     generatePreview: "สร้างตัวอย่างข้อมูล",
     export: "ส่งออก",
@@ -24,13 +24,15 @@ const payroll = {
     startDate: "วันที่เริ่มต้น",
     endDate: "วันที่สิ้นสุด",
     status: "สถานะ",
+    rule: "กฎรอบเงินเดือน",
     currency: "สกุลเงิน",
+    nextCycle: "รอบถัดไป",
   },
 
   toolbar: {
     status: "สถานะ",
     payType: "ประเภทค่าจ้าง",
-    search: "ค้นหาพนักงาน, รหัส, แพ็กเกจ, คำเตือน...",
+    search: "ค้นหาพนักงาน รหัส แพ็กเกจการทำงาน หรือคำเตือน...",
     all: "ทั้งหมด",
   },
 
@@ -54,11 +56,36 @@ const payroll = {
 
   validation: {
     title: "สรุปผลการตรวจสอบ",
-    issues: "ปัญหาที่พบ",
+    issues: "ปัญหาการตรวจสอบ",
     issueCount: "จำนวนปัญหา",
     blockerCount: "จำนวนรายการที่ถูกบล็อก",
     snapshotCount: "จำนวนพนักงานใน Snapshot",
     canGeneratePreview: "สามารถสร้างตัวอย่างข้อมูลได้",
+
+    packageMissing: {
+      title: "ไม่พบแพ็กเกจเงินเดือน",
+      description: "กำหนดแพ็กเกจเงินเดือนก่อนส่งออกข้อมูลเงินเดือน",
+    },
+    payTypeMissing: {
+      title: "ไม่พบประเภทค่าจ้าง",
+      description: "กำหนดประเภทค่าจ้างในข้อมูลหลักของพนักงาน",
+    },
+    monthlySalaryMissing: {
+      title: "ไม่พบเงินเดือน",
+      description: "กรอกเงินเดือนของพนักงานในข้อมูลหลักของพนักงาน",
+    },
+    hourlyRateMissing: {
+      title: "ไม่พบอัตราค่าจ้างรายชั่วโมง",
+      description: "กรอกอัตราค่าจ้างรายชั่วโมงของพนักงานในข้อมูลหลักของพนักงาน",
+    },
+    workingPackageMissing: {
+      title: "ไม่พบแพ็กเกจการทำงาน",
+      description: "กำหนดแพ็กเกจการทำงานก่อนสร้างข้อมูลเงินเดือน",
+    },
+    unknownIssue: {
+      title: "พบปัญหาเกี่ยวกับเงินเดือน",
+      description: "ตรวจสอบการตั้งค่าระบบเงินเดือนของพนักงานก่อนส่งออก",
+    },
   },
 
   preview: {
@@ -70,7 +97,7 @@ const payroll = {
   table: {
     worker: "พนักงาน",
     workerId: "รหัสพนักงาน",
-    payrollPackage: "แพ็กเกจเงินเดือน",
+    payrollPackage: "แพ็กเกจการทำงาน",
     payType: "ประเภทค่าจ้าง",
     workedHours: "ชั่วโมงทำงาน",
     workedDays: "วันทำงาน",
@@ -117,6 +144,12 @@ const payroll = {
     loading: "กำลังโหลดข้อมูลเงินเดือน...",
     exporting: "กำลังส่งออก...",
     errorTitle: "ไม่สามารถโหลดข้อมูลเงินเดือนได้",
+  },
+
+  common: {
+    workingPackage: {
+      days: "{{count}} วัน",
+    },
   },
 };
 

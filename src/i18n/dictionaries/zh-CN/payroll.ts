@@ -7,7 +7,7 @@ const payroll = {
   actions: {
     refresh: "刷新",
     createCycle: "创建薪资周期",
-    generateSnapshot: "生成快照",
+    generatePayroll: "生成薪资",
     validate: "运行校验",
     generatePreview: "生成预览",
     export: "导出",
@@ -24,13 +24,15 @@ const payroll = {
     startDate: "开始日期",
     endDate: "结束日期",
     status: "状态",
+    rule: "周期规则",
     currency: "货币",
+    nextCycle: "下一周期",
   },
 
   toolbar: {
     status: "状态",
     payType: "薪资类型",
-    search: "搜索员工、员工编号、薪资方案或警告...",
+    search: "搜索员工、员工编号、工作套餐、警告...",
     all: "全部",
   },
 
@@ -59,6 +61,31 @@ const payroll = {
     blockerCount: "阻塞项",
     snapshotCount: "快照员工数",
     canGeneratePreview: "可生成预览",
+
+    packageMissing: {
+      title: "未配置薪资方案",
+      description: "导出薪资前，请先分配薪资方案。",
+    },
+    payTypeMissing: {
+      title: "未配置薪资类型",
+      description: "请在员工主数据中配置薪资类型。",
+    },
+    monthlySalaryMissing: {
+      title: "未配置月薪",
+      description: "请在员工主数据中填写月薪。",
+    },
+    hourlyRateMissing: {
+      title: "未配置时薪",
+      description: "请在员工主数据中填写时薪。",
+    },
+    workingPackageMissing: {
+      title: "未配置工作套餐",
+      description: "生成薪资前，请先分配工作套餐。",
+    },
+    unknownIssue: {
+      title: "发现薪资问题",
+      description: "导出前请检查该员工的薪资配置。",
+    },
   },
 
   preview: {
@@ -70,7 +97,7 @@ const payroll = {
   table: {
     worker: "员工",
     workerId: "员工编号",
-    payrollPackage: "薪资方案",
+    payrollPackage: "工作套餐",
     payType: "薪资类型",
     workedHours: "工作时数",
     workedDays: "工作天数",
@@ -117,6 +144,12 @@ const payroll = {
     loading: "正在加载薪资数据...",
     exporting: "导出中...",
     errorTitle: "无法加载薪资数据",
+  },
+
+  common: {
+    workingPackage: {
+      days: "{{count}}天制",
+    },
   },
 };
 

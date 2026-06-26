@@ -7,7 +7,7 @@ const payroll = {
   actions: {
     refresh: "更新",
     createCycle: "給与サイクルを作成",
-    generateSnapshot: "スナップショット生成",
+    generatePayroll: "給与を生成",
     validate: "検証を実行",
     generatePreview: "プレビュー生成",
     export: "エクスポート",
@@ -24,7 +24,9 @@ const payroll = {
     startDate: "開始日",
     endDate: "終了日",
     status: "ステータス",
+    rule: "サイクルルール",
     currency: "通貨",
+    nextCycle: "次回サイクル",
   },
 
   toolbar: {
@@ -59,6 +61,31 @@ const payroll = {
     blockerCount: "ブロッカー",
     snapshotCount: "スナップショット内の従業員数",
     canGeneratePreview: "プレビュー生成可能",
+
+    packageMissing: {
+      title: "給与パッケージが設定されていません",
+      description: "給与をエクスポートする前に給与パッケージを設定してください。",
+    },
+    payTypeMissing: {
+      title: "給与形態が設定されていません",
+      description: "従業員マスターで給与形態を設定してください。",
+    },
+    monthlySalaryMissing: {
+      title: "月給が設定されていません",
+      description: "従業員マスターで月給を入力してください。",
+    },
+    hourlyRateMissing: {
+      title: "時給が設定されていません",
+      description: "従業員マスターで時給を入力してください。",
+    },
+    workingPackageMissing: {
+      title: "勤務パッケージが設定されていません",
+      description: "給与を生成する前に勤務パッケージを設定してください。",
+    },
+    unknownIssue: {
+      title: "給与に問題があります",
+      description: "エクスポート前にこの従業員の給与設定を確認してください。",
+    },
   },
 
   preview: {
@@ -70,7 +97,7 @@ const payroll = {
   table: {
     worker: "従業員",
     workerId: "従業員ID",
-    payrollPackage: "給与パッケージ",
+    payrollPackage: "勤務パッケージ",
     payType: "給与形態",
     workedHours: "勤務時間",
     workedDays: "勤務日数",
@@ -117,6 +144,12 @@ const payroll = {
     loading: "給与データを読み込み中...",
     exporting: "エクスポート中...",
     errorTitle: "給与データを読み込めません",
+  },
+
+  common: {
+    workingPackage: {
+      days: "週{{count}}日勤務",
+    },
   },
 };
 

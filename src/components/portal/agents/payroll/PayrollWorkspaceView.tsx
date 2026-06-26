@@ -59,10 +59,29 @@ export default function PayrollWorkspaceView(
       return [];
     }
 
-    return payroll.validationItems.filter(
+    const issueItems = payroll.validationItems.filter(
       (issue) => issue.workerId === payroll.selectedWorkerId,
     );
-  }, [payroll.selectedWorkerId, payroll.validationItems]);
+
+    if (issueItems.length > 0) {
+      return issueItems;
+    }
+
+    const selectedRow = payroll.previewItems.find(
+      (row) => row.workerId === payroll.selectedWorkerId,
+    );
+
+    return (
+      selectedRow?.warnings.map((warning) => ({
+        payrollCycleId: selectedRow.payrollCycleId,
+        workerId: selectedRow.workerId,
+        workerName: selectedRow.workerName,
+        issueType: warning,
+        severity: selectedRow.status === "BLOCKED" ? "BLOCKER" : "WARNING",
+        message: warning,
+      })) ?? []
+    );
+  }, [payroll.previewItems, payroll.selectedWorkerId, payroll.validationItems]);
 
   function handleOpenWorker(workerId: string) {
     payroll.openWorkerDrawer(workerId);

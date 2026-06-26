@@ -103,7 +103,7 @@ export default function PayrollPreviewList({
                         {formatPayrollAmount(row.netPay)}
                       </div>
                       <div className="mt-1 text-slate-400">
-                        {formatWorkingPackage(row.payrollPackage)}
+                        {formatWorkingPackage(row.payrollPackage, t)}
                       </div>
                     </div>
                   </div>

@@ -2,7 +2,10 @@
 
 import AxCollapsibleSection from "@/components/shared/ui/AxCollapsibleSection";
 import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
-import { formatWorkingPackage } from "@/lib/payroll/formatters";
+import {
+  formatWorkingPackage,
+  getValidationIssueContent,
+} from "@/lib/payroll/formatters";
 
 import type {
   PayrollPreviewRow,
@@ -102,7 +105,7 @@ export default function PayrollWorkerInspector({
           <div className="grid gap-2 sm:grid-cols-2">
             <InfoBlock
               label={t("payroll.table.payrollPackage")}
-              value={formatWorkingPackage(row.payrollPackage)}
+              value={formatWorkingPackage(row.payrollPackage, t)}
             />
             <InfoBlock label={t("payroll.table.payType")} value={row.payType} />
             <InfoBlock
@@ -135,17 +138,24 @@ export default function PayrollWorkerInspector({
             </div>
           ) : (
             <div className="space-y-2">
-              {validationIssues.map((issue) => (
-                <div
-                  key={`${issue.workerId}-${issue.issueType}-${issue.message}`}
-                  className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm"
-                >
-                  <div className="font-bold text-amber-800">
-                    {issue.issueType}
+              {validationIssues.map((issue) => {
+                const content = getValidationIssueContent(issue.issueType || issue.message);
+
+                return (
+                  <div
+                    key={`${issue.workerId}-${issue.issueType}-${issue.message}`}
+                    className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm"
+                  >
+                    <div className="font-bold text-amber-900">
+                      ⚠ {t(content.titleKey)}
+                    </div>
+
+                    <div className="mt-1 text-amber-700">
+                      {t(content.descriptionKey)}
+                    </div>
                   </div>
-                  <div className="mt-1 text-amber-700">{issue.message}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </AxCollapsibleSection>
