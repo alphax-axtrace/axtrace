@@ -91,7 +91,12 @@ export default function PayrollWorkspaceView(
 
             <button
               type="button"
-              onClick={() => void payroll.refresh()}
+              onClick={() =>
+                void payroll.selectPayrollPeriod(
+                  payroll.selectedStartDate,
+                  payroll.selectedEndDate,
+                )
+              }
               disabled={payroll.loading}
               className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50"
             >
@@ -114,7 +119,10 @@ export default function PayrollWorkspaceView(
           searchQuery={payroll.searchQuery}
           loading={payroll.loading}
           exporting={payroll.exporting}
+          selectedStartDate={payroll.selectedStartDate}
+          selectedEndDate={payroll.selectedEndDate}
           onSelectCycle={payroll.selectCycle}
+          onPayrollPeriodChange={payroll.selectPayrollPeriod}
           onCreateCycle={payroll.createCycle}
           onGenerateSnapshot={payroll.generateSnapshot}
           onValidate={payroll.validate}

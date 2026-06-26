@@ -23,6 +23,11 @@ import type {
   PayrollValidationSummary,
 } from "./types";
 
+export type PayrollPeriodInput = {
+  startDate: string;
+  endDate: string;
+};
+
 async function runPayrollCruAction(
   body: AxCruRunInput,
 ): Promise<AxCruRunResult> {
@@ -97,6 +102,31 @@ function readResultItems(result: AxCruRunResult): unknown {
   }
 
   return data.items;
+}
+
+function readPayrollPeriodId(data: unknown): PayrollCycleId | null {
+  if (!isPayrollObject(data)) {
+    return null;
+  }
+
+  const directCycleId =
+    typeof data.payroll_cycle_id === "string"
+      ? data.payroll_cycle_id
+      : "";
+
+  if (directCycleId) {
+    return directCycleId;
+  }
+
+  const period = data.period;
+
+  if (!isPayrollObject(period)) {
+    return null;
+  }
+
+  return typeof period.payroll_cycle_id === "string"
+    ? period.payroll_cycle_id
+    : null;
 }
 
 export async function listPayrollCycles(): Promise<PayrollCycle[]> {
@@ -235,6 +265,34 @@ export async function listPayrollPreviewRows(
   return parsePayrollPreviewRows(readResultItems(result));
 }
 
+export async function loadPayrollPeriod(input: PayrollPeriodInput): Promise<{
+  payrollCycleId: PayrollCycleId | null;
+  previewRows: PayrollPreviewRow[];
+  data: unknown;
+}> {
+  const result = await runPayrollCruAction({
+    agent: "payroll",
+    entity: "payroll_period",
+    action: "load",
+    payload: {
+      input: {
+        start_date: input.startDate,
+        end_date: input.endDate,
+      },
+    },
+  });
+
+  assertPayrollCruSuccess(result);
+
+  const data = readResultData(result);
+
+  return {
+    payrollCycleId: readPayrollPeriodId(data),
+    previewRows: parsePayrollPreviewRows(readResultItems(result)),
+    data,
+  };
+}
+
 export async function listPayrollExportHistory(
   payrollCycleId: PayrollCycleId,
 ): Promise<PayrollExportRecord[]> {
@@ -262,6 +320,26 @@ export async function exportPayrollExcel(
     payload: {
       input: {
         payroll_cycle_id: payrollCycleId,
+      },
+    },
+  });
+
+  assertPayrollCruSuccess(result);
+
+  return parsePayrollExportFile(readResultData(result));
+}
+
+export async function exportPayrollPeriod(
+  input: PayrollPeriodInput,
+): Promise<PayrollExportFile | null> {
+  const result = await runPayrollCruAction({
+    agent: "payroll",
+    entity: "payroll_period",
+    action: "export",
+    payload: {
+      input: {
+        start_date: input.startDate,
+        end_date: input.endDate,
       },
     },
   });

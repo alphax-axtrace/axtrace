@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createPayrollCycle,
   exportPayrollExcel,
+  exportPayrollPeriod,
   generatePayrollPreview,
   generatePayrollSnapshot,
   getPayrollValidationSummary,
@@ -10,6 +11,7 @@ import {
   listPayrollExportHistory,
   listPayrollPreviewRows,
   listPayrollValidationIssues,
+  loadPayrollPeriod,
   runPayrollValidation,
 } from "@/lib/payroll/payrollCruClient";
 
@@ -36,6 +38,8 @@ export type UsePayrollDataResult = {
   cycles: PayrollCycle[];
   selectedCycleId: PayrollCycleId | null;
   selectedCycle: PayrollCycle | null;
+  selectedStartDate: string;
+  selectedEndDate: string;
 
   validationSummary: PayrollValidationSummary | null;
   validationItems: PayrollValidationIssue[];
@@ -64,6 +68,7 @@ export type UsePayrollDataResult = {
 
   refresh: () => Promise<void>;
   selectCycle: (cycleId: PayrollCycleId) => void;
+  selectPayrollPeriod: (startDate: string, endDate: string) => Promise<void>;
   createCycle: (input: { startDate: string; endDate: string }) => Promise<void>;
   generateSnapshot: () => Promise<void>;
   validate: () => Promise<void>;
@@ -139,6 +144,8 @@ export function usePayrollData(
   const [cycles, setCycles] = useState<PayrollCycle[]>([]);
   const [selectedCycleId, setSelectedCycleId] =
     useState<PayrollCycleId | null>(null);
+  const [selectedStartDate, setSelectedStartDate] = useState("2026-07-16");
+  const [selectedEndDate, setSelectedEndDate] = useState("2026-08-15");
 
   const [validationSummary, setValidationSummary] =
     useState<PayrollValidationSummary | null>(null);
@@ -210,20 +217,20 @@ export function usePayrollData(
 
       setCycles(nextCycles);
 
-      let nextSelectedCycleId: PayrollCycleId | null = null;
+      const preservedCycle =
+        selectedCycleId
+          ? nextCycles.find((cycle) => cycle.payrollCycleId === selectedCycleId)
+          : null;
 
-      setSelectedCycleId((currentCycleId) => {
-        if (
-          currentCycleId &&
-          nextCycles.some((cycle) => cycle.payrollCycleId === currentCycleId)
-        ) {
-          nextSelectedCycleId = currentCycleId;
-          return currentCycleId;
-        }
+      const nextSelectedCycle = preservedCycle ?? nextCycles[0] ?? null;
+      const nextSelectedCycleId = nextSelectedCycle?.payrollCycleId ?? null;
 
-        nextSelectedCycleId = nextCycles[0]?.payrollCycleId ?? null;
-        return nextSelectedCycleId;
-      });
+      setSelectedCycleId(nextSelectedCycleId);
+
+      if (nextSelectedCycle) {
+        setSelectedStartDate(nextSelectedCycle.startDate);
+        setSelectedEndDate(nextSelectedCycle.endDate);
+      }
 
       return nextSelectedCycleId;
     } catch (caughtError) {
@@ -232,7 +239,7 @@ export function usePayrollData(
     } finally {
       setLoadingCycles(false);
     }
-  }, []);
+  }, [selectedCycleId]);
 
   const loadCycleDetails = useCallback(async (cycleId: PayrollCycleId) => {
     setLoadingValidation(true);
@@ -273,10 +280,12 @@ export function usePayrollData(
     onRerun?.();
   }, [loadCycleDetails, loadCycleList, onRerun]);
 
+
   const createCycle = useCallback(
     async (cycleInput: { startDate: string; endDate: string }) => {
       setError(null);
       setLoadingCycles(true);
+      setLoadingPreview(true);
 
       try {
         const createdCycles = await createPayrollCycle(cycleInput);
@@ -293,11 +302,74 @@ export function usePayrollData(
           ) ??
           null;
 
-        setSelectedCycleId(createdCycle?.payrollCycleId ?? null);
+        const nextCycleId = createdCycle?.payrollCycleId ?? null;
+
+        setSelectedCycleId(nextCycleId);
+        setSelectedStartDate(cycleInput.startDate);
+        setSelectedEndDate(cycleInput.endDate);
+
+        if (!nextCycleId) {
+          return;
+        }
+
+        await generatePayrollSnapshot(nextCycleId);
+
+        await generatePayrollPreview({
+          payrollCycleId: nextCycleId,
+          mode: "draft",
+        });
+
+        await loadCycleDetails(nextCycleId);
       } catch (caughtError) {
         setError(getErrorMessage(caughtError));
       } finally {
         setLoadingCycles(false);
+        setLoadingPreview(false);
+      }
+    },
+    [loadCycleDetails],
+  );
+
+  const selectPayrollPeriod = useCallback(
+    async (startDate: string, endDate: string) => {
+      setError(null);
+      setSelectedStartDate(startDate);
+      setSelectedEndDate(endDate);
+      setLoadingPreview(true);
+      setLoadingValidation(true);
+      setLoadingExports(true);
+
+      try {
+        const result = await loadPayrollPeriod({
+          startDate,
+          endDate,
+        });
+
+        setSelectedCycleId(result.payrollCycleId);
+        setPreviewItems(result.previewRows);
+        setValidationItems([]);
+        setValidationSummary(null);
+
+        if (result.payrollCycleId) {
+          const nextExportItems = await listPayrollExportHistory(
+            result.payrollCycleId,
+          );
+
+          setExportItems(nextExportItems);
+        } else {
+          setExportItems([]);
+        }
+      } catch (caughtError) {
+        setError(getErrorMessage(caughtError));
+        setSelectedCycleId(null);
+        setPreviewItems([]);
+        setValidationItems([]);
+        setValidationSummary(null);
+        setExportItems([]);
+      } finally {
+        setLoadingPreview(false);
+        setLoadingValidation(false);
+        setLoadingExports(false);
       }
     },
     [],
@@ -373,15 +445,14 @@ export function usePayrollData(
   );
 
   const exportExcel = useCallback(async () => {
-    if (!selectedCycleId) {
-      return;
-    }
-
     setError(null);
     setExporting(true);
 
     try {
-      const file = await exportPayrollExcel(selectedCycleId);
+      const file = await exportPayrollPeriod({
+        startDate: selectedStartDate,
+        endDate: selectedEndDate,
+      });
 
       if (!file) {
         throw new Error("Payroll export file is not available");
@@ -389,14 +460,16 @@ export function usePayrollData(
 
       downloadPayrollFile(file);
 
-      const nextExportItems = await listPayrollExportHistory(selectedCycleId);
-      setExportItems(nextExportItems);
+      if (selectedCycleId) {
+        const nextExportItems = await listPayrollExportHistory(selectedCycleId);
+        setExportItems(nextExportItems);
+      }
     } catch (caughtError) {
       setError(getErrorMessage(caughtError));
     } finally {
       setExporting(false);
     }
-  }, [selectedCycleId]);
+  }, [selectedCycleId, selectedEndDate, selectedStartDate]);
 
   const openWorkerDrawer = useCallback((workerId: PayrollWorkerId) => {
     setSelectedWorkerId(workerId);
@@ -406,26 +479,29 @@ export function usePayrollData(
     setSelectedWorkerId(null);
   }, []);
 
-  const selectCycle = useCallback((cycleId: PayrollCycleId) => {
-    setSelectedCycleId(cycleId);
+  const selectCycle = useCallback(
+    (cycleId: PayrollCycleId) => {
+      const nextCycle =
+        cycles.find((cycle) => cycle.payrollCycleId === cycleId) ?? null;
+
+      setSelectedCycleId(cycleId);
+
+      if (nextCycle) {
+        setSelectedStartDate(nextCycle.startDate);
+        setSelectedEndDate(nextCycle.endDate);
+      }
+
+      void loadCycleDetails(cycleId);
+    },
+    [cycles, loadCycleDetails],
+  );
+
+  useEffect(() => {
+    void selectPayrollPeriod(selectedStartDate, selectedEndDate);
+    // Run once on initial page load only.
+    // Date changes should call selectPayrollPeriod directly from the calendar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    void loadCycleList();
-  }, [loadCycleList]);
-
-  useEffect(() => {
-    if (!selectedCycleId) {
-      setValidationSummary(null);
-      setValidationItems([]);
-      setPreviewItems([]);
-      setExportItems([]);
-      setSelectedWorkerId(null);
-      return;
-    }
-
-    void loadCycleDetails(selectedCycleId);
-  }, [loadCycleDetails, selectedCycleId]);
 
   return {
     tenantId,
@@ -433,6 +509,8 @@ export function usePayrollData(
     cycles,
     selectedCycleId,
     selectedCycle,
+    selectedStartDate,
+    selectedEndDate,
 
     validationSummary,
     validationItems,
@@ -461,6 +539,7 @@ export function usePayrollData(
 
     refresh,
     selectCycle,
+    selectPayrollPeriod,
     createCycle,
     generateSnapshot,
     validate,

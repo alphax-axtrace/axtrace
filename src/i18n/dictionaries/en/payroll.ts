@@ -7,7 +7,7 @@ const payroll = {
   actions: {
     refresh: "Refresh",
     createCycle: "Create Cycle",
-    generateSnapshot: "Generate Snapshot",
+    generatePayroll: "Generate Payroll",
     validate: "Run Validation",
     generatePreview: "Generate Preview",
     export: "Export",
