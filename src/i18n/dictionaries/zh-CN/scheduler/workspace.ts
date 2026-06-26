@@ -148,6 +148,16 @@ const workspace = {
     customRangeHelper: "选择自定义日期范围",
     mode: "日期模式",
     today: "今天",
+    past: "历史",
+    future: "未来",
+
+    lastWeek: "上周",
+    last2Weeks: "过去两周",
+    monthToDate: "本月至今",
+
+    next2Weeks: "未来两周",
+    nextMonth: "下个月",
+    next3Months: "未来三个月",
   },
 
   admin: {

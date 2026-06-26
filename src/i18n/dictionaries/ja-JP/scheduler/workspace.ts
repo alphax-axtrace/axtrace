@@ -149,6 +149,16 @@ const workspace = {
     customRangeHelper: "カスタム日付範囲を選択",
     mode: "日付モード",
     today: "今日",
+    past: "過去",
+    future: "未来",
+
+    lastWeek: "先週",
+    last2Weeks: "過去2週間",
+    monthToDate: "今月累計",
+
+    next2Weeks: "次の2週間",
+    nextMonth: "来月",
+    next3Months: "次の3か月",
   },
 
   admin: {

@@ -32,7 +32,13 @@ type PresetKey =
   | "next_week"
   | "previous_week"
   | "this_month"
-  | "last_month";
+  | "last_month"
+  | "last_week"
+  | "last_2_weeks"
+  | "month_to_date"
+  | "next_2_weeks"
+  | "next_month"
+  | "next_3_months";
 
 type PopupPosition = {
   top: number;
@@ -169,7 +175,74 @@ function presetLastMonth(): { start: Date; end: Date } {
     end: getEndOfLastMonth(today),
   };
 }
+function presetLastWeek(): { start: Date; end: Date } {
+  const today = startOfDay(new Date());
+  const thisWeekStart = getStartOfWeek(today);
+  const lastWeekStart = addDays(thisWeekStart, -7);
 
+  return {
+    start: lastWeekStart,
+    end: addDays(lastWeekStart, 6),
+  };
+}
+
+function presetLast2Weeks(): { start: Date; end: Date } {
+  const today = startOfDay(new Date());
+  const thisWeekStart = getStartOfWeek(today);
+  const last2WeeksStart = addDays(thisWeekStart, -14);
+
+  return {
+    start: last2WeeksStart,
+    end: addDays(thisWeekStart, -1),
+  };
+}
+
+function presetMonthToDate(): { start: Date; end: Date } {
+  const today = startOfDay(new Date());
+
+  return {
+    start: getStartOfMonth(today),
+    end: today,
+  };
+}
+
+function presetFuture1Week(): { start: Date; end: Date } {
+  const today = startOfDay(new Date());
+
+  return {
+    start: today,
+    end: addDays(today, 6),
+  };
+}
+
+function presetFuture2Weeks(): { start: Date; end: Date } {
+  const nextWeekStart = getStartOfWeek(addDays(new Date(), 7));
+
+  return {
+    start: nextWeekStart,
+    end: addDays(nextWeekStart, 13),
+  };
+}
+
+function presetFuture1Month(): { start: Date; end: Date } {
+  const today = startOfDay(new Date());
+
+  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+
+  return {
+    start: getStartOfMonth(nextMonth),
+    end: getEndOfMonth(nextMonth),
+  };
+}
+
+function presetFuture3Months(): { start: Date; end: Date } {
+  const today = startOfDay(new Date());
+
+  return {
+    start: today,
+    end: new Date(today.getFullYear(), today.getMonth() + 3, today.getDate()),
+  };
+}
 function detectActivePreset(
   startDate: string,
   endDate: string,
@@ -186,6 +259,15 @@ function detectActivePreset(
       ? [
           { key: "this_month" as const, value: presetThisMonth() },
           { key: "last_month" as const, value: presetLastMonth() },
+
+          { key: "last_week" as const, value: presetLastWeek() },
+          { key: "last_2_weeks" as const, value: presetLast2Weeks() },
+          { key: "month_to_date" as const, value: presetMonthToDate() },
+
+          { key: "next_week" as const, value: presetNextWeek() },
+          { key: "next_2_weeks" as const, value: presetFuture2Weeks() },
+          { key: "next_month" as const, value: presetFuture1Month() },
+          { key: "next_3_months" as const, value: presetFuture3Months() },
         ]
       : []),
   ];
@@ -212,15 +294,23 @@ function presetBtnClass(active: boolean, variant: AxCalendarVariant): string {
   ].join(" ");
 }
 
-function getPopupWidth(variant: AxCalendarVariant): number {
+function getPopupWidth(
+  variant: AxCalendarVariant,
+  mode: AxCalendarMode,
+): number {
+  if (mode === "custom" && variant !== "sidebar") {
+    return 900;
+  }
+
   return variant === "sidebar" ? 320 : 560;
 }
 
 function computePopupPosition(
   rect: DOMRect,
   variant: AxCalendarVariant,
+  mode: AxCalendarMode,
 ): PopupPosition {
-  const popupWidth = getPopupWidth(variant);
+  const popupWidth = getPopupWidth(variant, mode);
   const viewportWidth = window.innerWidth;
   const gap = 8;
   const viewportPadding = 16;
@@ -289,7 +379,37 @@ function getModeHelper(
 
   return t("scheduler.workspace.datePicker.clickDateToSelectWeek");
 }
+type MonthGridItem = {
+  monthIndex: number;
+  label: string;
+};
 
+function buildMonthGridItems(): MonthGridItem[] {
+  return Array.from({ length: 12 }, (_, index) => ({
+    monthIndex: index,
+    label: format(new Date(2026, index, 1), "MMMM"),
+  }));
+}
+
+function getSelectedMonthIndex(value: AxCalendarValue): number {
+  const selected = fromIsoDate(value.startDate);
+
+  if (!selected) {
+    return new Date().getMonth();
+  }
+
+  return selected.getMonth();
+}
+
+function getSelectedYear(value: AxCalendarValue): number {
+  const selected = fromIsoDate(value.startDate);
+
+  if (!selected) {
+    return new Date().getFullYear();
+  }
+
+  return selected.getFullYear();
+}
 export default function AxCalendar({
   mode,
   value,
@@ -320,7 +440,9 @@ export default function AxCalendar({
       ? new Date(selected.getFullYear(), selected.getMonth(), 1)
       : new Date();
   });
-
+  const [visibleMonthPickerYear, setVisibleMonthPickerYear] = useState(() =>
+    getSelectedYear(value),
+  );
   const selectedRange = useMemo<DateRange | undefined>(() => {
     const from = fromIsoDate(value.startDate);
     const to = fromIsoDate(value.endDate);
@@ -365,7 +487,7 @@ export default function AxCalendar({
     function updatePosition() {
       if (!triggerRef.current) return;
       const rect = triggerRef.current.getBoundingClientRect();
-      setPopupPosition(computePopupPosition(rect, variant));
+      setPopupPosition(computePopupPosition(rect, variant, mode));
     }
 
     updatePosition();
@@ -377,7 +499,7 @@ export default function AxCalendar({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, variant]);
+  }, [open, variant, mode]);
 
   function applyRange(start: Date, end: Date) {
     onChange(toIsoDate(startOfDay(start)), toIsoDate(startOfDay(end)));
@@ -429,6 +551,7 @@ export default function AxCalendar({
     setCustomDraftStartDate(value.startDate);
     setCustomDraftEndDate(value.endDate);
     setVisibleMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
+    setVisibleMonthPickerYear(selected.getFullYear());
     setOpen(true);
   }, [selectedAnchorDate, value.startDate, value.endDate]);
 
@@ -446,7 +569,11 @@ export default function AxCalendar({
   }, [customDraftStartDate, customDraftEndDate]);
 
   const displayRange = mode === "custom" ? customDraftRange : selectedRange;
+  const monthGridItems = useMemo(() => buildMonthGridItems(), []);
 
+  const selectedMonthIndex = useMemo(() => {
+    return getSelectedMonthIndex(value);
+  }, [value]);
   const popupContent =
     open && canRenderPortal && popupPosition
       ? createPortal(
@@ -572,104 +699,373 @@ export default function AxCalendar({
                 </div>
 
                 {mode === "custom" ? (
-                  <div className="mb-3 grid grid-cols-2 gap-2">
-                    <input
-                      type="date"
-                      value={customDraftStartDate}
-                      onChange={(event) =>
-                        setCustomDraftStartDate(event.target.value)
-                      }
-                      className={axInputClass}
-                      aria-label={t("common.startDate")}
-                    />
+                  <div className="mb-3 space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="date"
+                        value={customDraftStartDate}
+                        onChange={(event) =>
+                          setCustomDraftStartDate(event.target.value)
+                        }
+                        className={axInputClass}
+                        aria-label={t("common.startDate")}
+                      />
 
-                    <input
-                      type="date"
-                      value={customDraftEndDate}
-                      onChange={(event) =>
-                        setCustomDraftEndDate(event.target.value)
-                      }
-                      className={axInputClass}
-                      aria-label={t("common.endDate")}
-                    />
+                      <input
+                        type="date"
+                        value={customDraftEndDate}
+                        onChange={(event) =>
+                          setCustomDraftEndDate(event.target.value)
+                        }
+                        className={axInputClass}
+                        aria-label={t("common.endDate")}
+                      />
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+                        <span className="font-semibold text-slate-700">
+                          {t("scheduler.workspace.datePicker.past")}:
+                        </span>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "last_week" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetLastWeek();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.lastWeek")}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "last_2_weeks" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetLast2Weeks();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.last2Weeks")}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "month_to_date" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetMonthToDate();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.monthToDate")}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "last_month" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetLastMonth();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.lastMonth")}
+                        </button>
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+                        <span className="font-semibold text-slate-700">
+                          {t("scheduler.workspace.datePicker.future")}:
+                        </span>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "next_week" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetNextWeek();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.nextWeek")}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "next_2_weeks" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetFuture2Weeks();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.next2Weeks")}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "next_month" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetFuture1Month();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.nextMonth")}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={[
+                            "font-semibold text-blue-600 hover:text-blue-700",
+                            activePreset === "next_3_months" ? "underline" : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            const { start, end } = presetFuture3Months();
+                            applyRange(start, end);
+                          }}
+                        >
+                          {t("scheduler.workspace.datePicker.next3Months")}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ) : null}
+                {mode === "month" ? (
+                  <div className="px-1 pb-2">
+                    <div className="mb-4 flex h-9 items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleMonthPickerYear((current) => current - 1)
+                        }
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-2xl font-light text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        aria-label={t("common.prev")}
+                      >
+                        ‹
+                      </button>
 
-                <DayPicker
-                  mode="single"
-                  month={visibleMonth}
-                  onMonthChange={setVisibleMonth}
-                  selected={
-                    mode === "custom"
-                      ? fromIsoDate(customDraftStartDate)
-                      : selectedAnchorDate
-                  }
-                  onSelect={handleSelect}
-                  onDayMouseEnter={(date) => setHoverDate(date)}
-                  onDayMouseLeave={() => setHoverDate(null)}
-                  numberOfMonths={1}
-                  weekStartsOn={1}
-                  showOutsideDays
-                  showWeekNumber={false}
-                  modifiersClassNames={{
-                    weekStart: "rdp-range_start",
-                    weekEnd: "rdp-range_end",
-                    weekMiddle: "rdp-range_middle",
-                    hoverStart: "rdp-hover_start",
-                    hoverEnd: "rdp-hover_end",
-                    hoverMiddle: "rdp-hover_middle",
-                  }}
-                  modifiers={{
-                    weekStart: displayRange?.from,
-                    weekEnd: displayRange?.to,
-                    weekMiddle:
-                      displayRange?.from && displayRange?.to
-                        ? {
-                            from: addDays(displayRange.from, 1),
-                            to: addDays(displayRange.to, -1),
-                          }
-                        : undefined,
-                    hoverStart: hoverDate
-                      ? getPreviewStartDate(hoverDate, mode)
-                      : undefined,
-                    hoverEnd: hoverDate
-                      ? getPreviewEndDate(hoverDate, mode)
-                      : undefined,
-                    hoverMiddle:
-                      hoverDate && mode !== "custom"
-                        ? {
-                            from: addDays(
-                              getPreviewStartDate(hoverDate, mode),
-                              1,
-                            ),
-                            to: addDays(getPreviewEndDate(hoverDate, mode), -1),
-                          }
-                        : undefined,
-                  }}
-                  classNames={{
-                    months: "flex flex-col",
-                    month: "space-y-3",
-                    caption:
-                      "relative flex items-center justify-center border-b border-slate-100 pb-2",
-                    caption_label: "text-sm font-semibold text-slate-800",
-                    nav: "flex items-center gap-1",
-                    nav_button:
-                      "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700",
-                    table: "w-full border-collapse",
-                    head_row: "flex",
-                    head_cell:
-                      "flex h-8 w-10 items-center justify-center text-[11px] font-semibold uppercase tracking-wide text-slate-500",
-                    row: "mt-1 flex w-full",
-                    cell: "relative h-10 w-10 p-0 text-center text-sm",
-                    day: "h-10 w-10 rounded-full p-0 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100",
-                    day_selected:
-                      "bg-blue-600 text-white hover:bg-blue-600 hover:text-white focus:bg-blue-600 focus:text-white",
-                    day_today:
-                      "rounded-none border-2 border-slate-400 bg-white font-bold text-slate-900",
-                    day_outside: "text-slate-300",
-                  }}
-                />
+                      <div className="text-sm font-semibold text-slate-800">
+                        {visibleMonthPickerYear}
+                      </div>
 
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleMonthPickerYear((current) => current + 1)
+                        }
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-2xl font-light text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        aria-label={t("common.next")}
+                      >
+                        ›
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-x-4 gap-y-3">
+                      {monthGridItems.map((item) => {
+                        const isSelected =
+                          visibleMonthPickerYear === getSelectedYear(value) &&
+                          item.monthIndex === selectedMonthIndex;
+
+                        return (
+                          <button
+                            key={item.monthIndex}
+                            type="button"
+                            onClick={() => {
+                              const selectedMonthDate = new Date(
+                                visibleMonthPickerYear,
+                                item.monthIndex,
+                                1,
+                              );
+
+                              applyRange(
+                                getStartOfMonth(selectedMonthDate),
+                                getEndOfMonth(selectedMonthDate),
+                              );
+                            }}
+                            className={[
+                              "rounded-md border px-3 py-2 text-center text-sm font-medium transition-colors",
+                              isSelected
+                                ? "border-blue-500 bg-white text-blue-600"
+                                : "border-transparent text-slate-700 hover:border-slate-200 hover:bg-slate-50",
+                            ].join(" ")}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-0 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleMonth(
+                            (current) =>
+                              new Date(
+                                current.getFullYear(),
+                                current.getMonth() - 1,
+                                1,
+                              ),
+                          )
+                        }
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-2xl font-light text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        aria-label={t("common.prev")}
+                      >
+                        ‹
+                      </button>
+
+                      <div
+                        className={
+                          mode === "custom"
+                            ? "grid flex-1 grid-cols-2"
+                            : "flex flex-1 justify-center"
+                        }
+                      >
+                        <div className="text-center text-sm font-semibold text-slate-800">
+                          {format(visibleMonth, "MMMM yyyy")}
+                        </div>
+
+                        {mode === "custom" && (
+                          <div className="text-center text-sm font-semibold text-slate-800">
+                            {format(
+                              new Date(
+                                visibleMonth.getFullYear(),
+                                visibleMonth.getMonth() + 1,
+                                1,
+                              ),
+                              "MMMM yyyy",
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleMonth(
+                            (current) =>
+                              new Date(
+                                current.getFullYear(),
+                                current.getMonth() + 1,
+                                1,
+                              ),
+                          )
+                        }
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-2xl font-light text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        aria-label={t("common.next")}
+                      >
+                        ›
+                      </button>
+                    </div>
+
+                    <div className="[&_.rdp-month_caption]:!hidden [&_.rdp-month_caption]:!h-0 [&_.rdp-month_caption]:!min-h-0 [&_.rdp-month_caption]:!overflow-hidden [&_.rdp-month_caption]:!p-0 [&_.rdp-month_caption]:!m-0 [&_.rdp-caption_label]:!hidden [&_.rdp-nav]:!hidden [&_.rdp-nav]:!h-0 [&_.rdp-nav]:!min-h-0 [&_.rdp-nav]:!overflow-hidden [&_.rdp-nav]:!p-0 [&_.rdp-nav]:!m-0">
+                      <DayPicker
+                        mode="single"
+                        hideNavigation
+                        month={visibleMonth}
+                        onMonthChange={setVisibleMonth}
+                        selected={
+                          mode === "custom"
+                            ? fromIsoDate(customDraftStartDate)
+                            : selectedAnchorDate
+                        }
+                        onSelect={handleSelect}
+                        onDayMouseEnter={(date) => setHoverDate(date)}
+                        onDayMouseLeave={() => setHoverDate(null)}
+                        numberOfMonths={mode === "custom" ? 2 : 1}
+                        weekStartsOn={1}
+                        showOutsideDays
+                        showWeekNumber={false}
+                        modifiersClassNames={{
+                          weekStart: "rdp-range_start",
+                          weekEnd: "rdp-range_end",
+                          weekMiddle: "rdp-range_middle",
+                          hoverStart: "rdp-hover_start",
+                          hoverEnd: "rdp-hover_end",
+                          hoverMiddle: "rdp-hover_middle",
+                        }}
+                        modifiers={{
+                          weekStart: displayRange?.from,
+                          weekEnd: displayRange?.to,
+                          weekMiddle:
+                            displayRange?.from && displayRange?.to
+                              ? {
+                                  from: addDays(displayRange.from, 1),
+                                  to: addDays(displayRange.to, -1),
+                                }
+                              : undefined,
+                          hoverStart: hoverDate
+                            ? getPreviewStartDate(hoverDate, mode)
+                            : undefined,
+                          hoverEnd: hoverDate
+                            ? getPreviewEndDate(hoverDate, mode)
+                            : undefined,
+                          hoverMiddle:
+                            hoverDate && mode !== "custom"
+                              ? {
+                                  from: addDays(
+                                    getPreviewStartDate(hoverDate, mode),
+                                    1,
+                                  ),
+                                  to: addDays(
+                                    getPreviewEndDate(hoverDate, mode),
+                                    -1,
+                                  ),
+                                }
+                              : undefined,
+                        }}
+                        classNames={{
+                          months:
+                            mode === "custom"
+                              ? "flex flex-row justify-center gap-14"
+                              : "flex flex-col items-center",
+                          month: "space-y-0",
+                          month_grid: "w-[280px]",
+                          month_caption:
+                            "!hidden !h-0 !min-h-0 !overflow-hidden !p-0 !m-0",
+                          caption:
+                            "!hidden !h-0 !min-h-0 !overflow-hidden !p-0 !m-0",
+                          caption_label: "hidden",
+                          nav: "hidden !h-0 !min-h-0 !p-0 !m-0",
+                          nav_button: "hidden",
+                          table: "w-full border-collapse",
+                          head_row: "flex",
+                          head_cell:
+                            "flex h-6 w-10 items-center justify-center text-[11px] font-semibold uppercase tracking-wide text-slate-500",
+                          row: "mt-1 flex w-full",
+                          cell: "relative h-9 w-9 p-0 text-center text-sm",
+                          day: "h-9 w-9 rounded-full p-0 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100",
+                          day_selected:
+                            "bg-blue-600 text-white hover:bg-blue-600 hover:text-white focus:bg-blue-600 focus:text-white",
+                          day_today:
+                            "rounded-none border-2 border-slate-400 bg-white font-bold text-slate-900",
+                          day_outside: "text-slate-300",
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
                 {mode === "custom" ? (
                   <div className="mt-3 flex justify-end gap-2">
                     <button
