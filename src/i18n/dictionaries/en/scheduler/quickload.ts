@@ -3,6 +3,8 @@ const quickload = {
   exportWhatsappCopied: "Copied",
 
   availabilityExport: {
+    title: "Work Schedule",
+    period: "Period: {start} – {end}",
     fullDay: "Full day",
     after: "After",
     before: "Before",

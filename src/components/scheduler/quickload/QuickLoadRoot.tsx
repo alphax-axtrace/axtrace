@@ -1905,18 +1905,14 @@ export function QuickLoadRoot({
         channel: "whatsapp",
 
         labels: {
+          title: t("scheduler.quickload.availabilityExport.title"),
+          period: t("scheduler.quickload.availabilityExport.period"),
           fullDay: t("scheduler.quickload.availabilityExport.fullDay"),
-
           after: t("scheduler.quickload.availabilityExport.after"),
-
           before: t("scheduler.quickload.availabilityExport.before"),
-
           off: t("scheduler.quickload.availabilityExport.off"),
-
           leave: t("scheduler.quickload.availabilityExport.leave"),
-
           school: t("scheduler.quickload.availabilityExport.school"),
-
           needHelp: t("scheduler.quickload.availabilityExport.needHelp"),
         },
       });

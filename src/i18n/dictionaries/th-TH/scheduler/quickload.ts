@@ -3,7 +3,9 @@ const quickload = {
   exportWhatsappCopied: "คัดลอกแล้ว",
 
   availabilityExport: {
-    fullDay: "เต็มวัน",
+    title: "ตารางงาน",
+    period: "ช่วงวันที่: {start} – {end}",
+    fullDay: "ทั้งวัน",
     after: "หลัง",
     before: "ก่อน",
     off: "OFF",
