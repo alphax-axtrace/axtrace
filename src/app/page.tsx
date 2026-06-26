@@ -64,6 +64,7 @@
 
 import { Suspense } from "react";
 import PortalRoot from "@/components/portal/PortalRoot";
+import { getSessionUser } from "@/lib/auth/getSessionUser";
 
 /* =========================================================
    Types
@@ -150,6 +151,8 @@ export default async function Page({
   // Resolve canonical UI mode
   const initialMode: InitialMode = toInitialMode(params);
 
+  // Read authenticated session (RBAC MVP1)
+  const sessionUser = await getSessionUser();
   /**
    * Suspense boundary
    *
@@ -169,10 +172,11 @@ export default async function Page({
         </div>
       }
     >
-<PortalRoot
-  initialMode={initialMode}
-  searchParams={params}
-/>
+      <PortalRoot
+        initialMode={initialMode}
+        searchParams={params}
+        currentUserRole={sessionUser?.role ?? null}
+      />
     </Suspense>
   );
 }

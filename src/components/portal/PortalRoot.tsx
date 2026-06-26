@@ -66,6 +66,7 @@ type PortalSearchParams = Record<string, string | string[] | undefined>;
 type Props = {
   initialMode: InitialMode;
   searchParams?: PortalSearchParams;
+  currentUserRole?: string | null;
 };
 
 type WindowWithAx = Window & {
@@ -474,6 +475,7 @@ function WorkspaceAccessGate({
 
 function InnerPortalRoot({
   initialMode,
+  currentUserRole = null,
   isMiniMode = false,
   isDemoWechat = false,
 }: Props & { isMiniMode?: boolean; isDemoWechat?: boolean }) {
@@ -619,7 +621,11 @@ function InnerPortalRoot({
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
         <WorkspaceAccessGate bypass={tenantInfo.tenant === "demo"}>
-          <WorkspaceRoot isMiniMode={isMiniMode} forcedAppKey={effectiveApp} />
+          <WorkspaceRoot
+            isMiniMode={isMiniMode}
+            forcedAppKey={effectiveApp}
+            currentUserRole={currentUserRole}
+          />
         </WorkspaceAccessGate>
       ) : (
         <ClassicRoot isMiniMode={isMiniMode} forcedAppKey={effectiveApp} />
@@ -628,7 +634,11 @@ function InnerPortalRoot({
   );
 }
 
-function PortalRootInner({ initialMode }: Props) {
+function PortalRootInner({
+  initialMode,
+  searchParams,
+  currentUserRole = null,
+}: Props) {
   const sp = useSearchParams();
   const { setLang } = useI18n();
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -735,6 +745,8 @@ function PortalRootInner({ initialMode }: Props) {
           >
             <InnerPortalRoot
               initialMode={initialMode}
+              searchParams={searchParams}
+              currentUserRole={currentUserRole}
               isMiniMode={isMiniMode}
               isDemoWechat={isDemoWechat}
             />
@@ -774,14 +786,27 @@ function PortalRootInner({ initialMode }: Props) {
           />
         </>
       ) : (
-        <InnerPortalRoot initialMode={initialMode} isMiniMode={isMiniMode} />
+        <InnerPortalRoot
+          initialMode={initialMode}
+          searchParams={searchParams}
+          currentUserRole={currentUserRole}
+          isMiniMode={isMiniMode}
+        />
       )}
     </PortalSessionProvider>
   );
 }
 
-export default function PortalRoot({ initialMode, searchParams }: Props) {
+export default function PortalRoot({
+  initialMode,
+  searchParams,
+  currentUserRole = null,
+}: Props) {
   return (
-    <PortalRootInner initialMode={initialMode} searchParams={searchParams} />
+    <PortalRootInner
+      initialMode={initialMode}
+      searchParams={searchParams}
+      currentUserRole={currentUserRole}
+    />
   );
 }

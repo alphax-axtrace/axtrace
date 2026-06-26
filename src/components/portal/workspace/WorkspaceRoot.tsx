@@ -70,6 +70,9 @@ import {
 } from "lucide-react";
 
 import Sidebar from "../Sidebar";
+import { buildSidebar } from "../sidebarBuilder";
+import { TENANT_PINNED, TENANT_POLICY } from "../tenantPolicy";
+import { isSidebarRbacEnabled } from "../sidebarRbac";
 import ChatPanel, {
   type AssistantAnswerEvent,
   type ChatPanelHandle,
@@ -119,11 +122,13 @@ function safePrettyJson(v: unknown): string {
 type WorkspaceRootProps = {
   isMiniMode?: boolean;
   forcedAppKey?: AppKey | null;
+  currentUserRole?: string | null;
 };
 
 export default function WorkspaceRoot({
   isMiniMode = false,
   forcedAppKey = null,
+  currentUserRole = null,
 }: WorkspaceRootProps) {
   const { t } = useI18n();
   const router = useRouter();
@@ -207,7 +212,10 @@ export default function WorkspaceRoot({
 
   // ✅ tenant label (SSR-safe, no setState-in-effect)
   const tenantLabel = useTenantLabel();
-
+  const sidebarRbacProps = {
+    currentUserRole,
+    sidebarRbacMode: "enforced" as const,
+  };
   // Load persisted desktop collapse
   useEffect(() => {
     try {
@@ -215,7 +223,7 @@ export default function WorkspaceRoot({
       const i = localStorage.getItem(uiStorageKey("inspectorCollapsed"));
       if (s === "1") setSidebarCollapsed(true);
       if (i === "1") setInspectorCollapsed(true);
-    } catch { }
+    } catch {}
   }, []);
 
   // Persist desktop collapse
@@ -225,7 +233,7 @@ export default function WorkspaceRoot({
         uiStorageKey("sidebarCollapsed"),
         sidebarCollapsed ? "1" : "0",
       );
-    } catch { }
+    } catch {}
   }, [sidebarCollapsed]);
 
   useEffect(() => {
@@ -234,7 +242,7 @@ export default function WorkspaceRoot({
         uiStorageKey("inspectorCollapsed"),
         inspectorCollapsed ? "1" : "0",
       );
-    } catch { }
+    } catch {}
   }, [inspectorCollapsed]);
 
   // Mount/unmount with animation timing
@@ -292,7 +300,7 @@ export default function WorkspaceRoot({
     try {
       const key = audienceStorageKey(activeAppKey);
       localStorage.setItem(key, audience);
-    } catch { }
+    } catch {}
   }, [activeAppKey, audience]);
 
   function onSelectApp(nextKey: AppKey) {
@@ -399,6 +407,7 @@ export default function WorkspaceRoot({
               onSelect={onSelectApp}
               collapsed={sidebarCollapsed}
               tenantLabel={tenantLabel}
+              {...sidebarRbacProps}
             />
           </div>
 
@@ -674,6 +683,7 @@ export default function WorkspaceRoot({
                 selectedKey={activeAppKey ?? "scheduler"}
                 collapsed={false}
                 tenantLabel={tenantLabel}
+                {...sidebarRbacProps}
                 onSelect={(k) => {
                   onSelectApp(k);
                   window.setTimeout(() => setSidebarOpen(false), 120);
