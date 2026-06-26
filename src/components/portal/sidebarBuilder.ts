@@ -48,6 +48,7 @@ export function buildSidebar(
   const pinnedKeys = pinnedOverride ?? TENANT_PINNED[tenant] ?? [];
 
   const pinned: AgentDefinition[] = [];
+  const pinnedKeySet = new Set<AppKey>();
 
   const groups = makeEmptyGroups();
 
@@ -63,9 +64,14 @@ export function buildSidebar(
     }
 
     pinned.push(agent);
+    pinnedKeySet.add(key);
   });
 
   allowed.forEach((key) => {
+    if (pinnedKeySet.has(key)) {
+      return;
+    }
+
     const agent = AGENT_REGISTRY[key];
 
     if (!agent) {
