@@ -3,6 +3,10 @@
 import { useI18n } from "@/i18n/LanguageProvider";
 import { axMobileSafePageClass } from "@/components/shared/ui/axResponsive";
 import { usePayrollData } from "./hooks/usePayrollData";
+import { PayrollCycleToolbar } from "./sections/PayrollCycleToolbar";
+import { PayrollSummaryBar } from "./sections/PayrollSummaryBar";
+import { PayrollPreviewTable } from "./sections/PayrollPreviewTable";
+import { PayrollExportHistory } from "./sections/PayrollExportHistory";
 
 export type PayrollWorkspaceViewProps = {
   tenantId?: string;
@@ -42,17 +46,52 @@ export default function PayrollWorkspaceView(
 
             <button
               type="button"
-              onClick={payroll.refresh}
-              className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700"
+              onClick={() => void payroll.refresh()}
+              disabled={payroll.loading}
+              className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-50"
             >
               {t("payroll.actions.refresh")}
             </button>
           </div>
+
+          {payroll.error ? (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+              {payroll.error}
+            </div>
+          ) : null}
         </div>
 
-        <div className="rounded-[24px] border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">
-          {t("payroll.placeholder")}
-        </div>
+        <PayrollCycleToolbar
+          cycles={payroll.cycles}
+          selectedCycleId={payroll.selectedCycleId}
+          statusFilter={payroll.statusFilter}
+          payTypeFilter={payroll.payTypeFilter}
+          searchQuery={payroll.searchQuery}
+          loading={payroll.loading}
+          exporting={payroll.exporting}
+          onSelectCycle={payroll.selectCycle}
+          onCreateCycle={payroll.createCycle}
+          onGenerateSnapshot={payroll.generateSnapshot}
+          onValidate={payroll.validate}
+          onGeneratePreview={payroll.generatePreview}
+          onExportExcel={payroll.exportExcel}
+          onStatusFilterChange={payroll.setStatusFilter}
+          onPayTypeFilterChange={payroll.setPayTypeFilter}
+          onSearchQueryChange={payroll.setSearchQuery}
+        />
+
+        <PayrollSummaryBar summary={payroll.validationSummary} />
+
+        <PayrollPreviewTable
+          rows={payroll.filteredPreviewItems}
+          loading={payroll.loadingPreview}
+          onOpenWorker={payroll.openWorkerDrawer}
+        />
+
+        <PayrollExportHistory
+          records={payroll.exportItems}
+          loading={payroll.loadingExports}
+        />
       </div>
     </div>
   );

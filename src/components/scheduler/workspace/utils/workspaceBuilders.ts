@@ -164,20 +164,20 @@ export function buildInitialWorkspaceState(
 ): SchedulerState {
   const safeState = outputJson.state ?? ({} as SchedulerState);
   const safeSlots = Array.isArray(safeState.slots) ? safeState.slots : [];
-  console.log(
-    "[WORKSPACE BUILDER DANU]",
-    Array.isArray(safeState.workers)
-      ? safeState.workers.find((worker) => {
-          const record = worker as unknown as Record<string, unknown>;
+  // console.log(
+  //   "[WORKSPACE BUILDER DANU]",
+  //   Array.isArray(safeState.workers)
+  //     ? safeState.workers.find((worker) => {
+  //         const record = worker as unknown as Record<string, unknown>;
 
-          return (
-            String(record["id"] ?? "").includes("DANU") ||
-            String(record["worker_id"] ?? "").includes("DANU") ||
-            String(record["name"] ?? "").includes("DANU")
-          );
-        })
-      : null,
-  );
+  //         return (
+  //           String(record["id"] ?? "").includes("DANU") ||
+  //           String(record["worker_id"] ?? "").includes("DANU") ||
+  //           String(record["name"] ?? "").includes("DANU")
+  //         );
+  //       })
+  //     : null,
+  // );
   const normalizedSlots: JobSlot[] = safeSlots.map((slot) => {
     const record = slot as unknown as Record<string, unknown>;
 
