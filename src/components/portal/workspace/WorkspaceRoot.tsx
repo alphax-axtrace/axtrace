@@ -369,6 +369,7 @@ export default function WorkspaceRoot({
       selectedApp.key !== "sales_traction" &&
       selectedApp.key !== "support_hub" &&
       selectedApp.key !== "finance_flow" &&
+      selectedApp.key !== "payroll" &&
       selectedApp.key !== "control_tower" &&
       selectedApp.key !== "room_control" &&
       selectedApp.key !== "workforce_insight" &&
