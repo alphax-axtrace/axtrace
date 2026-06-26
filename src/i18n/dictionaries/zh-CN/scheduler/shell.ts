@@ -3,6 +3,8 @@ const shell = {
 
   masterDataLabel: "主数据",
 
+  schedulerRuntime: "排班运行",
+
   backToWorkspace: "返回工作区",
 
   masterDataDescription:

@@ -3,6 +3,8 @@ const shell = {
 
   masterDataLabel: "ข้อมูลหลัก",
 
+  schedulerRuntime: "ตารางงานขณะปฏิบัติงาน",
+
   backToWorkspace: "กลับสู่พื้นที่ทำงาน",
 
   masterDataDescription:

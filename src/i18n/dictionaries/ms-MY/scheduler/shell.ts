@@ -3,6 +3,8 @@ const shell = {
 
   masterDataLabel: "Data Induk",
 
+  schedulerRuntime: "Jadual Masa Nyata",
+
   backToWorkspace: "Kembali ke Ruang Kerja",
 
   masterDataDescription:

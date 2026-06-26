@@ -3,6 +3,8 @@ const shell = {
 
   masterDataLabel: "マスタデータ",
 
+  schedulerRuntime: "運用スケジュール",
+
   backToWorkspace: "ワークスペースへ戻る",
 
   masterDataDescription:

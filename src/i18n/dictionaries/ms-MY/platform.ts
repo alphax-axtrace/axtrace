@@ -36,6 +36,7 @@ const platform = {
   assetAgent: "Aset",
   hrAgent: "Operasi HR",
   financeAgent: "Operasi Kewangan",
+  payrollAgent: "Ejen Penggajian",
   aiSeoAgent: "Ejen AI SEO",
   schedulerAgent: "Penjadualan",
   opsIntakeAgent: "Pusat Situasi",

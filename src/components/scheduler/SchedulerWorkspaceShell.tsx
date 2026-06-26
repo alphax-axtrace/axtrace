@@ -539,7 +539,7 @@ export default function SchedulerWorkspaceShell() {
           <div className="text-sm font-semibold">
             {isMasterDataUi
               ? t("scheduler.masterDataLabel")
-              : "Scheduler Runtime"}
+              : t("scheduler.schedulerRuntime")}
           </div>
           <div className="text-xs text-slate-500">
             {isMasterDataUi

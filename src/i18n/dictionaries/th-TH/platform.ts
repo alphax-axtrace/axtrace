@@ -36,6 +36,7 @@ const platform = {
   assetAgent: "ทรัพย์สิน",
   hrAgent: "ปฏิบัติการ HR",
   financeAgent: "ปฏิบัติการการเงิน",
+  payrollAgent: "ผู้ช่วยจัดการเงินเดือน",
   aiSeoAgent: "AI SEO Agent",
   schedulerAgent: "ตารางงาน",
   opsIntakeAgent: "ศูนย์สถานการณ์",

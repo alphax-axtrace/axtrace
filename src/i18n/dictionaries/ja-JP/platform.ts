@@ -31,6 +31,7 @@ const platform = {
   assetAgent: "資産管理",
   hrAgent: "人事",
   financeAgent: "財務",
+  payrollAgent: "給与エージェント",
   aiSeoAgent: "AI SEO",
   schedulerAgent: "シフト管理",
   opsIntakeAgent: "状況管理",

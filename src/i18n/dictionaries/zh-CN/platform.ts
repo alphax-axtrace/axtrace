@@ -36,6 +36,7 @@ const platform = {
   assetAgent: "资产管理",
   hrAgent: "人资运营",
   financeAgent: "财务运营",
+  payrollAgent: "薪资代理",
   aiSeoAgent: "AI SEO 助手",
   schedulerAgent: "排班",
   opsIntakeAgent: "情况中心",
