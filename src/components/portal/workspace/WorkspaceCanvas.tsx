@@ -109,6 +109,7 @@ import OpsIntakeWorkspaceView from "@/components/portal/agents/opsIntake/OpsInta
 import SalesTractionView from "@/components/portal/agents/salesTraction/SalesTractionView";
 import SupportHubView from "@/components/portal/agents/support/SupportHubView";
 import FinanceView from "@/components/portal/agents/finance/FinanceOperationsView";
+import PayrollWorkspaceView from "@/components/portal/agents/payroll/PayrollWorkspaceView";
 
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
@@ -141,9 +142,9 @@ async function sha256Safe(input: string): Promise<string> {
 
 type AuditMeta =
   | {
-      executionTimestamp: string;
-      decisionHash: string;
-    }
+    executionTimestamp: string;
+    decisionHash: string;
+  }
   | null;
 
 function normalizeStatusFromLabel(label: string): TraceyStatus {
@@ -1052,11 +1053,11 @@ function SchedulerWorkspaceSummaryView({
           {(report.suggested_actions?.length
             ? report.suggested_actions
             : [
-                t("workspace.openBoard"),
-                t("workspace.showGapsNextWeek"),
-                t("workspace.inspectConflicts"),
-                t("workspace.autofillWithFairness"),
-              ]
+              t("workspace.openBoard"),
+              t("workspace.showGapsNextWeek"),
+              t("workspace.inspectConflicts"),
+              t("workspace.autofillWithFairness"),
+            ]
           )
             .slice(0, 8)
             .map((actionLabel) => (
@@ -1226,67 +1227,67 @@ export default function WorkspaceCanvas({
         governanceAndCompliance:
           statusOverride === "RUNNING"
             ? [
-                t("workspace.collectingEvidence"),
-                t("workspace.checkingPolicyAlignment"),
-                t("workspace.preparingAuditMetadata"),
-              ]
+              t("workspace.collectingEvidence"),
+              t("workspace.checkingPolicyAlignment"),
+              t("workspace.preparingAuditMetadata"),
+            ]
             : [
-                t("workspace.improvesAuditDefensibility"),
-                t("workspace.enablesStructuredEvidenceLinkage"),
-                t("workspace.supportsRegulatoryAlignment"),
-              ],
+              t("workspace.improvesAuditDefensibility"),
+              t("workspace.enablesStructuredEvidenceLinkage"),
+              t("workspace.supportsRegulatoryAlignment"),
+            ],
         riskExposure:
           statusOverride === "RUNNING"
             ? [
-                t("workspace.reducingHallucinationRisk"),
-                t("workspace.validatingConsistency"),
-                t("workspace.detectingContradictions"),
-              ]
+              t("workspace.reducingHallucinationRisk"),
+              t("workspace.validatingConsistency"),
+              t("workspace.detectingContradictions"),
+            ]
             : [
-                t("workspace.reducesHallucinationRisk"),
-                t("workspace.improvesAccountability"),
-                t("workspace.enhancesTransparency"),
-              ],
+              t("workspace.reducesHallucinationRisk"),
+              t("workspace.improvesAccountability"),
+              t("workspace.enhancesTransparency"),
+            ],
         commercialAdvantage:
           statusOverride === "RUNNING"
             ? [
-                t("workspace.preparingCustomerReadyNarrative"),
-                t("workspace.summarizingBusinessImpact"),
-                t("workspace.generatingTrustScore"),
-              ]
+              t("workspace.preparingCustomerReadyNarrative"),
+              t("workspace.summarizingBusinessImpact"),
+              t("workspace.generatingTrustScore"),
+            ]
             : [
-                t("workspace.buildsStakeholderTrust"),
-                t("workspace.acceleratesEnterpriseAdoption"),
-                t("workspace.strengthensGovernancePositioning"),
-              ],
+              t("workspace.buildsStakeholderTrust"),
+              t("workspace.acceleratesEnterpriseAdoption"),
+              t("workspace.strengthensGovernancePositioning"),
+            ],
       },
       evidence: {
         items:
           statusOverride === "RUNNING"
             ? []
             : [
-                {
-                  id: "AX-01",
-                  title: "AI Without Traceability = Business Risk",
-                  domain: "Governance",
-                  status: "Verified",
-                  url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk",
-                },
-                {
-                  id: "AX-02",
-                  title: "What is AI Traceability",
-                  domain: "Governance",
-                  status: "Verified",
-                  url: "https://www.axtrace.ai/blog/what-is-ai-traceability",
-                },
-                {
-                  id: "AX-03",
-                  title: "AX Pricing Plan & Commercial Offering",
-                  domain: "Commercial",
-                  status: "Verified",
-                  url: "https://www.axtrace.ai/pricing-plan",
-                },
-              ],
+              {
+                id: "AX-01",
+                title: "AI Without Traceability = Business Risk",
+                domain: "Governance",
+                status: "Verified",
+                url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk",
+              },
+              {
+                id: "AX-02",
+                title: "What is AI Traceability",
+                domain: "Governance",
+                status: "Verified",
+                url: "https://www.axtrace.ai/blog/what-is-ai-traceability",
+              },
+              {
+                id: "AX-03",
+                title: "AX Pricing Plan & Commercial Offering",
+                domain: "Commercial",
+                status: "Verified",
+                url: "https://www.axtrace.ai/pricing-plan",
+              },
+            ],
       },
       confidenceModel: {
         tcgiScore: statusOverride === "RUNNING" ? 0 : 85,
@@ -1375,7 +1376,7 @@ export default function WorkspaceCanvas({
   }
 
   if (appKey === "opsIntake") {
-  return <OpsIntakeWorkspaceView />;
+    return <OpsIntakeWorkspaceView />;
   }
 
   if (appKey === "sales_traction") {
@@ -1385,9 +1386,13 @@ export default function WorkspaceCanvas({
     return <SupportHubView />;
   }
 
-if (appKey === "finance_flow") {
-  return <FinanceView />;
-}
+  if (appKey === "finance_flow") {
+    return <FinanceView />;
+  }
+
+  if (appKey === "payroll") {
+    return <PayrollWorkspaceView />;
+  }
 
   if (appKey === "replay") {
     return <ReplayControlTowerView />;
@@ -1462,7 +1467,7 @@ if (appKey === "finance_flow") {
           title={`${appName} • ${t("platform.workspace")}`}
           prompt={trimmedPrompt}
         />
-) : (
+      ) : (
         <WorkspaceCards appKey={appKey} text={lastAnswer} />
       )}
     </div>

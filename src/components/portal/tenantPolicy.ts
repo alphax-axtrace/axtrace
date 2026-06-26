@@ -38,6 +38,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "hr",
     "workforce_insight",
     "finance_flow",
+    "payroll",
     "asset",
     "room_control",
     "tracey",
@@ -49,6 +50,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "workforce_insight",
     "support_hub",
     "tracey",
+    "payroll",
     // "opsIntake",
   ],
 
@@ -63,6 +65,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
 
   alphaxtec: [
     "finance_flow",
+    "payroll",
     "tracey",
     "scheduler",
     //    "control_tower",

@@ -112,6 +112,12 @@ export const AGENT_REGISTRY: Record<AppKey, AgentDefinition> = {
     group: "operate",
   },
 
+  payroll: {
+    key: "payroll",
+    label: "Payroll Agent",
+    group: "operate",
+  },
+
   asset: {
     key: "asset",
     label: "Assets",

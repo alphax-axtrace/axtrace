@@ -39,6 +39,7 @@ export type AppKey =
   | "asset"
   | "hr"
   | "finance_flow"
+  | "payroll"
   | "seo_flow"
   | "scheduler"
   | "opsIntake"
@@ -71,6 +72,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   asset: ["operational", "conversation"],
   hr: ["conversation", "operational"],
   finance_flow: ["operational"],
+  payroll: ["operational"],
   seo_flow: ["conversation"],
   scheduler: ["operational", "conversation"],
   opsIntake: ["operational"],
@@ -150,6 +152,20 @@ export const APPS: readonly AppDef[] = [
       "Show AP invoices",
       "Show pending approvals",
       "Show paid invoices",
+    ],
+  },
+  {
+    key: "payroll",
+    name: "Payroll Agent",
+    labelKey: "platform.payrollAgent",
+    shortLabelKey: "platform.payroll",
+    type: "workspace",
+    envKey: "PAYROLL_OPERATIONS_RUNTIME",
+    prompts: [
+      "Show payroll cycles",
+      "Show payroll validation summary",
+      "Show payroll preview",
+      "Export payroll Excel",
     ],
   },
   {

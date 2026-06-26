@@ -66,6 +66,7 @@ import {
   RotateCcw,
   TrendingUp,
   LifeBuoy,
+  HandCoins
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import { getTenantBrandingFromBrowser } from "./tenantBranding";
@@ -105,6 +106,8 @@ function iconFor(key: AppKey) {
       return PersonStanding;
     case "finance_flow":
       return BadgeDollarSign;
+    case "payroll":
+      return HandCoins;
     case "seo_flow":
       return Sparkles;
     case "scheduler":
@@ -284,6 +287,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.hrAgent");
     case "finance_flow":
       return t("platform.financeAgent");
+     case "payroll":
+      return t("platform.payrollAgent");
     case "seo_flow":
       return t("platform.aiSeoAgent");
     case "scheduler":
