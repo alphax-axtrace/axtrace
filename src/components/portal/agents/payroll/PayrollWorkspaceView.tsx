@@ -1,12 +1,17 @@
 "use client";
 
-import { useI18n } from "@/i18n/LanguageProvider";
+import { useEffect, useMemo, useState } from "react";
+
+import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
 import { axMobileSafePageClass } from "@/components/shared/ui/axResponsive";
+import { useI18n } from "@/i18n/LanguageProvider";
+
 import { usePayrollData } from "./hooks/usePayrollData";
-import { PayrollCycleToolbar } from "./sections/PayrollCycleToolbar";
-import { PayrollSummaryBar } from "./sections/PayrollSummaryBar";
-import { PayrollPreviewTable } from "./sections/PayrollPreviewTable";
+import { PayrollRuntimeControls } from "./sections/PayrollRuntimeControls";
 import { PayrollExportHistory } from "./sections/PayrollExportHistory";
+import PayrollPreviewList from "./sections/PayrollPreviewList";
+import { PayrollSummaryBar } from "./sections/PayrollSummaryBar";
+import PayrollWorkerInspector from "./sections/PayrollWorkerInspector";
 
 export type PayrollWorkspaceViewProps = {
   tenantId?: string;
@@ -23,6 +28,46 @@ export default function PayrollWorkspaceView(
     tenantId,
     onRerun,
   });
+
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileDetailOpen) {
+      return;
+    }
+
+    function closeIfDesktop() {
+      if (
+        typeof window !== "undefined" &&
+        window.matchMedia("(min-width: 1024px)").matches
+      ) {
+        setMobileDetailOpen(false);
+      }
+    }
+
+    closeIfDesktop();
+
+    window.addEventListener("resize", closeIfDesktop);
+
+    return () => {
+      window.removeEventListener("resize", closeIfDesktop);
+    };
+  }, [mobileDetailOpen]);
+
+  const selectedWorkerIssues = useMemo(() => {
+    if (!payroll.selectedWorkerId) {
+      return [];
+    }
+
+    return payroll.validationItems.filter(
+      (issue) => issue.workerId === payroll.selectedWorkerId,
+    );
+  }, [payroll.selectedWorkerId, payroll.validationItems]);
+
+  function handleOpenWorker(workerId: string) {
+    payroll.openWorkerDrawer(workerId);
+    setMobileDetailOpen(true);
+  }
 
   return (
     <div className="min-h-full w-full bg-[#f6f8fc] text-[#0f172a] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
@@ -61,7 +106,7 @@ export default function PayrollWorkspaceView(
           ) : null}
         </div>
 
-        <PayrollCycleToolbar
+        <PayrollRuntimeControls
           cycles={payroll.cycles}
           selectedCycleId={payroll.selectedCycleId}
           statusFilter={payroll.statusFilter}
@@ -78,19 +123,47 @@ export default function PayrollWorkspaceView(
           onStatusFilterChange={payroll.setStatusFilter}
           onPayTypeFilterChange={payroll.setPayTypeFilter}
           onSearchQueryChange={payroll.setSearchQuery}
+          t={t}
         />
 
-        <PayrollSummaryBar summary={payroll.validationSummary} />
+        <PayrollSummaryBar
+          summary={payroll.validationSummary}
+          t={t}
+        />
 
-        <PayrollPreviewTable
-          rows={payroll.filteredPreviewItems}
-          loading={payroll.loadingPreview}
-          onOpenWorker={payroll.openWorkerDrawer}
+        <AxMasterDetailLayout
+          mobileMode="drawer"
+          detailOpen={mobileDetailOpen && Boolean(payroll.selectedWorkerId)}
+          detailTitle={
+            payroll.selectedWorkerPreview?.workerName ??
+            t("payroll.drawer.noWorker")
+          }
+          detailSubtitle={payroll.selectedWorkerPreview?.workerId}
+          closeLabel={t("common.close")}
+          onCloseDetail={() => setMobileDetailOpen(false)}
+          master={
+            <PayrollPreviewList
+              rows={payroll.filteredPreviewItems}
+              selectedWorkerId={payroll.selectedWorkerId}
+              loading={payroll.loadingPreview}
+              onSelectWorker={handleOpenWorker}
+              t={t}
+            />
+          }
+          detail={
+            <PayrollWorkerInspector
+              row={payroll.selectedWorkerPreview}
+              validationIssues={selectedWorkerIssues}
+              loading={payroll.loadingPreview || payroll.loadingValidation}
+              t={t}
+            />
+          }
         />
 
         <PayrollExportHistory
           records={payroll.exportItems}
           loading={payroll.loadingExports}
+          t={t}
         />
       </div>
     </div>

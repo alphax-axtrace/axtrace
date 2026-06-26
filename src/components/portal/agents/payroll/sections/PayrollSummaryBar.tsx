@@ -1,14 +1,16 @@
 "use client";
 
-import { useI18n } from "@/i18n/LanguageProvider";
 import type { PayrollValidationSummary } from "@/lib/payroll/types";
 
 type Props = {
   summary: PayrollValidationSummary | null;
+  t: (key: string) => string;
 };
 
-export function PayrollSummaryBar({ summary }: Props) {
-  const { t } = useI18n();
+export function PayrollSummaryBar({
+  summary,
+  t,
+}: Props) {
 
   if (!summary) {
     return (

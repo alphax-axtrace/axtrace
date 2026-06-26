@@ -202,7 +202,7 @@ export function usePayrollData(
     loadingExports ||
     exporting;
 
-  const loadCycleList = useCallback(async () => {
+  const loadCycleList = useCallback(async (): Promise<PayrollCycleId | null> => {
     setLoadingCycles(true);
 
     try {
@@ -210,18 +210,25 @@ export function usePayrollData(
 
       setCycles(nextCycles);
 
+      let nextSelectedCycleId: PayrollCycleId | null = null;
+
       setSelectedCycleId((currentCycleId) => {
         if (
           currentCycleId &&
           nextCycles.some((cycle) => cycle.payrollCycleId === currentCycleId)
         ) {
+          nextSelectedCycleId = currentCycleId;
           return currentCycleId;
         }
 
-        return nextCycles[0]?.payrollCycleId ?? null;
+        nextSelectedCycleId = nextCycles[0]?.payrollCycleId ?? null;
+        return nextSelectedCycleId;
       });
+
+      return nextSelectedCycleId;
     } catch (caughtError) {
       setError(getErrorMessage(caughtError));
+      return null;
     } finally {
       setLoadingCycles(false);
     }
@@ -257,9 +264,14 @@ export function usePayrollData(
   const refresh = useCallback(async () => {
     setError(null);
 
-    await loadCycleList();
+    const refreshedCycleId = await loadCycleList();
+
+    if (refreshedCycleId) {
+      await loadCycleDetails(refreshedCycleId);
+    }
+
     onRerun?.();
-  }, [loadCycleList, onRerun]);
+  }, [loadCycleDetails, loadCycleList, onRerun]);
 
   const createCycle = useCallback(
     async (cycleInput: { startDate: string; endDate: string }) => {
