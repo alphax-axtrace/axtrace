@@ -59,6 +59,9 @@ export function getAgentContent(
     case "workforce_insight":
       return null;
 
+    case "payroll":
+      return null;
+
     default:
       return null;
   }
