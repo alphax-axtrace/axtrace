@@ -149,6 +149,16 @@ const workspace = {
     customRangeHelper: "Pilih julat tarikh tersuai",
     mode: "Mod Tarikh",
     today: "Hari Ini",
+    past: "Lepas",
+    future: "Akan Datang",
+
+    lastWeek: "Minggu Lepas",
+    last2Weeks: "2 Minggu Lepas",
+    monthToDate: "Bulan Ini Setakat Hari Ini",
+
+    next2Weeks: "2 Minggu Akan Datang",
+    nextMonth: "Bulan Hadapan",
+    next3Months: "3 Bulan Akan Datang",
   },
 
   admin: {
