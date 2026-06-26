@@ -11,6 +11,9 @@ import React, {
 import { createPortal } from "react-dom";
 import { DayPicker, type DateRange } from "react-day-picker";
 import { format } from "date-fns";
+
+import { enUS, ja, th, zhCN } from "date-fns/locale";
+import type { Locale } from "date-fns";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   axInputClass,
@@ -206,15 +209,6 @@ function presetMonthToDate(): { start: Date; end: Date } {
   };
 }
 
-function presetFuture1Week(): { start: Date; end: Date } {
-  const today = startOfDay(new Date());
-
-  return {
-    start: today,
-    end: addDays(today, 6),
-  };
-}
-
 function presetFuture2Weeks(): { start: Date; end: Date } {
   const nextWeekStart = getStartOfWeek(addDays(new Date(), 7));
 
@@ -237,10 +231,16 @@ function presetFuture1Month(): { start: Date; end: Date } {
 
 function presetFuture3Months(): { start: Date; end: Date } {
   const today = startOfDay(new Date());
+  const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const thirdMonth = new Date(
+    nextMonthStart.getFullYear(),
+    nextMonthStart.getMonth() + 2,
+    1,
+  );
 
   return {
-    start: today,
-    end: new Date(today.getFullYear(), today.getMonth() + 3, today.getDate()),
+    start: getStartOfMonth(nextMonthStart),
+    end: getEndOfMonth(thirdMonth),
   };
 }
 function detectActivePreset(
@@ -264,7 +264,6 @@ function detectActivePreset(
           { key: "last_2_weeks" as const, value: presetLast2Weeks() },
           { key: "month_to_date" as const, value: presetMonthToDate() },
 
-          { key: "next_week" as const, value: presetNextWeek() },
           { key: "next_2_weeks" as const, value: presetFuture2Weeks() },
           { key: "next_month" as const, value: presetFuture1Month() },
           { key: "next_3_months" as const, value: presetFuture3Months() },
@@ -333,21 +332,65 @@ function computePopupPosition(
   };
 }
 
-function buildDisplayLabel(input: {
-  startDate: string;
-  endDate: string;
-  fallback: string;
-}): string {
+function getDisplayDatePattern(lang: string): string {
+  switch (lang) {
+    case "zh-CN":
+    case "ja-JP":
+      return "yyyy年M月d日";
+
+    case "th-TH":
+      return "d MMM yyyy";
+
+    default:
+      return "dd MMM yyyy";
+  }
+}
+
+function getDisplayRangeSeparator(lang: string): string {
+  switch (lang) {
+    case "ja-JP":
+      return " ～ ";
+
+    default:
+      return " – ";
+  }
+}
+
+function buildDisplayLabel(
+  input: {
+    startDate: string;
+    endDate: string;
+    fallback: string;
+  },
+  dateLocale: Locale,
+  lang: string,
+): string {
   const start = fromIsoDate(input.startDate);
   const end = fromIsoDate(input.endDate);
+  const pattern = getDisplayDatePattern(lang);
+  const separator = getDisplayRangeSeparator(lang);
 
   if (!start && !end) return input.fallback;
-  if (start && !end) return format(start, "dd MMM yyyy");
-  if (!start && end) return format(end, "dd MMM yyyy");
-  if (!start || !end) return input.fallback;
-  if (input.startDate === input.endDate) return format(start, "dd MMM yyyy");
 
-  return `${format(start, "dd MMM yyyy")} – ${format(end, "dd MMM yyyy")}`;
+  if (start && !end) {
+    return format(start, pattern, { locale: dateLocale });
+  }
+
+  if (!start && end) {
+    return format(end, pattern, { locale: dateLocale });
+  }
+
+  if (!start || !end) return input.fallback;
+
+  if (input.startDate === input.endDate) {
+    return format(start, pattern, { locale: dateLocale });
+  }
+
+  return `${format(start, pattern, {
+    locale: dateLocale,
+  })}${separator}${format(end, pattern, {
+    locale: dateLocale,
+  })}`;
 }
 
 function getModeTitle(
@@ -384,10 +427,12 @@ type MonthGridItem = {
   label: string;
 };
 
-function buildMonthGridItems(): MonthGridItem[] {
+function buildMonthGridItems(dateLocale: Locale): MonthGridItem[] {
   return Array.from({ length: 12 }, (_, index) => ({
     monthIndex: index,
-    label: format(new Date(2026, index, 1), "MMMM"),
+    label: format(new Date(new Date().getFullYear(), index, 1), "MMMM", {
+      locale: dateLocale,
+    }),
   }));
 }
 
@@ -418,8 +463,25 @@ export default function AxCalendar({
   onModeChange,
   onChange,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const dateLocale: Locale = useMemo(() => {
+    switch (lang) {
+      case "zh-CN":
+        return zhCN;
 
+      case "ja-JP":
+        return ja;
+
+      case "th-TH":
+        return th;
+
+      case "ms-MY":
+        return enUS; // replace later if Malay locale is added
+
+      default:
+        return enUS;
+    }
+  }, [lang]);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -459,12 +521,16 @@ export default function AxCalendar({
   }, [value.startDate, value.endDate, presetMode]);
 
   const triggerLabel = useMemo(() => {
-    return buildDisplayLabel({
-      startDate: value.startDate,
-      endDate: value.endDate,
-      fallback: getModeTitle(mode, t),
-    });
-  }, [value.startDate, value.endDate, mode, t]);
+    return buildDisplayLabel(
+      {
+        startDate: value.startDate,
+        endDate: value.endDate,
+        fallback: getModeTitle(mode, t),
+      },
+      dateLocale,
+      lang,
+    );
+  }, [value.startDate, value.endDate, mode, t, dateLocale, lang]);
 
   useEffect(() => {
     function onDocumentMouseDown(event: MouseEvent) {
@@ -556,7 +622,7 @@ export default function AxCalendar({
   }, [selectedAnchorDate, value.startDate, value.endDate]);
 
   const isSidebar = variant === "sidebar";
-  const showMonthPresets = presetMode === "all";
+
   const canRenderPortal = typeof document !== "undefined";
 
   const customDraftRange = useMemo<DateRange | undefined>(() => {
@@ -569,7 +635,10 @@ export default function AxCalendar({
   }, [customDraftStartDate, customDraftEndDate]);
 
   const displayRange = mode === "custom" ? customDraftRange : selectedRange;
-  const monthGridItems = useMemo(() => buildMonthGridItems(), []);
+  const monthGridItems = useMemo(
+    () => buildMonthGridItems(dateLocale),
+    [dateLocale],
+  );
 
   const selectedMonthIndex = useMemo(() => {
     return getSelectedMonthIndex(value);
@@ -863,7 +932,7 @@ export default function AxCalendar({
                         ‹
                       </button>
 
-                      <div className="text-sm font-semibold text-slate-800">
+                      <div className="text-base font-semibold text-slate-900">
                         {visibleMonthPickerYear}
                       </div>
 
@@ -943,7 +1012,9 @@ export default function AxCalendar({
                         }
                       >
                         <div className="text-center text-sm font-semibold text-slate-800">
-                          {format(visibleMonth, "MMMM yyyy")}
+                          {format(visibleMonth, "MMMM yyyy", {
+                            locale: dateLocale,
+                          })}
                         </div>
 
                         {mode === "custom" && (
@@ -955,6 +1026,9 @@ export default function AxCalendar({
                                 1,
                               ),
                               "MMMM yyyy",
+                              {
+                                locale: dateLocale,
+                              },
                             )}
                           </div>
                         )}
@@ -993,9 +1067,10 @@ export default function AxCalendar({
                         onSelect={handleSelect}
                         onDayMouseEnter={(date) => setHoverDate(date)}
                         onDayMouseLeave={() => setHoverDate(null)}
-                        numberOfMonths={mode === "custom" ? 2 : 1}
+                        numberOfMonths={mode === "custom" && !isSidebar ? 2 : 1}
                         weekStartsOn={1}
                         showOutsideDays
+                        locale={dateLocale}
                         showWeekNumber={false}
                         modifiersClassNames={{
                           weekStart: "rdp-range_start",
@@ -1037,7 +1112,7 @@ export default function AxCalendar({
                         }}
                         classNames={{
                           months:
-                            mode === "custom"
+                            mode === "custom" && !isSidebar
                               ? "flex flex-row justify-center gap-14"
                               : "flex flex-col items-center",
                           month: "space-y-0",
