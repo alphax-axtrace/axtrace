@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { CalendarPlus } from "lucide-react";
+
+import AxCalendar, {
+  type AxCalendarMode,
+} from "@/components/shared/ui/AxCalendar";
 
 import AxFilterPanel, {
   type AxFilterOption,
@@ -34,6 +39,8 @@ type Props = {
 };
 
 export function PayrollRuntimeControls(props: Props) {
+  const [calendarMode, setCalendarMode] =
+    useState<AxCalendarMode>("custom");
   const [startDate, setStartDate] = useState("2026-07-16");
   const [endDate, setEndDate] = useState("2026-08-15");
 
@@ -53,57 +60,67 @@ export function PayrollRuntimeControls(props: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-4 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-[220px] flex-col gap-1 text-xs font-semibold text-slate-500">
-            {props.t("payroll.cycle.title")}
-            <select
-              value={props.selectedCycleId ?? ""}
-              onChange={(event) => props.onSelectCycle(event.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+      <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white px-8 py-4 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+        <div className="grid items-center gap-6 lg:grid-cols-[1fr_auto]">
+          <div className="grid grid-cols-3 items-center">
+            <div className="pr-8 text-xs font-semibold text-slate-500">
+              <div className="mb-1">{props.t("payroll.cycle.title")}</div>
+
+              <AxCalendar
+                mode={calendarMode}
+                value={{
+                  startDate,
+                  endDate,
+                }}
+                variant="default"
+                presetMode="all"
+                onModeChange={setCalendarMode}
+                onChange={(nextStartDate, nextEndDate) => {
+                  setStartDate(nextStartDate);
+                  setEndDate(nextEndDate);
+                }}
+              />
+            </div>
+
+            <div className="border-l border-slate-200 pl-8 text-xs font-semibold text-slate-500">
+              <div>
+                {props.t("payroll.cycle.rule")}:{" "}
+                <span className="font-bold text-slate-900">
+                  Every 31 days (16th → 15th)
+                </span>
+              </div>
+
+              <div className="mt-2">
+                {props.t("payroll.cycle.currency")}:{" "}
+                <span className="font-bold text-slate-900">SGD</span>
+              </div>
+            </div>
+
+            <div className="border-l border-slate-200 pl-8 text-xs font-semibold text-slate-500">
+              <div>{props.t("payroll.cycle.nextCycle")}</div>
+
+              <div className="mt-2 text-sm font-bold text-slate-900">
+                16 Aug 2026 → 15 Sep 2026
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end pl-8">
+            <button
+              type="button"
+              onClick={() => void props.onCreateCycle({ startDate, endDate })}
+              disabled={props.loading}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
             >
-              <option value="">{props.t("payroll.cycle.noCycle")}</option>
+              <CalendarPlus className="h-4 w-4" />
+              {props.t("payroll.actions.createCycle")}
+            </button>
+          </div>
+        </div>
+      </div>
 
-              {props.cycles.map((cycle) => (
-                <option
-                  key={cycle.payrollCycleId}
-                  value={cycle.payrollCycleId}
-                >
-                  {cycle.startDate} → {cycle.endDate}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
-            {props.t("payroll.cycle.startDate")}
-            <input
-              type="date"
-              value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
-            {props.t("payroll.cycle.endDate")}
-            <input
-              type="date"
-              value={endDate}
-              onChange={(event) => setEndDate(event.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={() => void props.onCreateCycle({ startDate, endDate })}
-            disabled={props.loading}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
-          >
-            {props.t("payroll.actions.createCycle")}
-          </button>
-
+      <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => void props.onGenerateSnapshot()}
