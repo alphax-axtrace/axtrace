@@ -134,10 +134,10 @@ export default function PayrollWorkspaceView(
           t={t}
         />
 
-        <PayrollSummaryBar
+        {/* <PayrollSummaryBar
           summary={payroll.validationSummary}
           t={t}
-        />
+        /> */}
 
         <AxMasterDetailLayout
           mobileMode="drawer"
@@ -168,11 +168,11 @@ export default function PayrollWorkspaceView(
           }
         />
 
-        <PayrollExportHistory
+        {/* <PayrollExportHistory
           records={payroll.exportItems}
           loading={payroll.loadingExports}
           t={t}
-        />
+        /> */}
       </div>
     </div>
   );

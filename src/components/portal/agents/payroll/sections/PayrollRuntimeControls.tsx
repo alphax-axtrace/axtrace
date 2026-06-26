@@ -7,9 +7,7 @@ import AxCalendar, {
   type AxCalendarMode,
 } from "@/components/shared/ui/AxCalendar";
 
-import AxFilterPanel, {
-  type AxFilterOption,
-} from "@/components/shared/ui/AxFilterPanel";
+import type { AxFilterOption } from "@/components/shared/ui/AxFilterPanel";
 
 import type {
   PayrollCycle,
@@ -60,66 +58,82 @@ export function PayrollRuntimeControls(props: Props) {
   ];
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white px-8 py-4 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
-        <div className="flex flex-wrap items-center gap-y-4">
-          <div className="w-[330px] pr-4 text-xs font-semibold text-slate-500">
-            <div className="mb-1">{props.t("payroll.cycle.title")}</div>
+    <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white px-6 py-4 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-[320px] text-xs font-semibold text-slate-500">
+          <div className="mb-1">{props.t("payroll.cycle.title")}</div>
 
-            <AxCalendar
-              mode={calendarMode}
-              value={{
-                startDate: props.selectedStartDate,
-                endDate: props.selectedEndDate,
-              }}
-              variant="default"
-              presetMode="all"
-              onModeChange={setCalendarMode}
-              onChange={(nextStartDate, nextEndDate) => {
-                void props.onPayrollPeriodChange(nextStartDate, nextEndDate);
-              }}
-            />
-          </div>
-
-          <div className="ml-auto flex items-center pl-6">
-            <button
-              type="button"
-              onClick={() => void props.onExportExcel()}
-              disabled={props.loading || props.exporting}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-600 disabled:opacity-50"
-            >
-              <Download className="h-4 w-4" />
-              {props.exporting
-                ? props.t("payroll.state.exporting")
-                : props.t("payroll.actions.exportExcel")}
-            </button>
-          </div>
+          <AxCalendar
+            mode={calendarMode}
+            value={{
+              startDate: props.selectedStartDate,
+              endDate: props.selectedEndDate,
+            }}
+            variant="default"
+            presetMode="all"
+            onModeChange={setCalendarMode}
+            onChange={(nextStartDate, nextEndDate) => {
+              void props.onPayrollPeriodChange(nextStartDate, nextEndDate);
+            }}
+          />
         </div>
-      </div>
 
-      <AxFilterPanel
-        searchValue={props.searchQuery}
-        onSearchChange={props.onSearchQueryChange}
-        searchPlaceholder={props.t("payroll.toolbar.search")}
-        selects={[
-          {
-            key: "status",
-            value: props.statusFilter,
-            onChange: (value) =>
-              props.onStatusFilterChange(value as PayrollStatusFilter),
-            options: statusOptions,
-            ariaLabel: props.t("payroll.toolbar.status"),
-          },
-          {
-            key: "payType",
-            value: props.payTypeFilter,
-            onChange: (value) =>
-              props.onPayTypeFilterChange(value as PayrollPayTypeFilter),
-            options: payTypeOptions,
-            ariaLabel: props.t("payroll.toolbar.payType"),
-          },
-        ]}
-      />
+        <div className="min-w-[280px] flex-1">
+          <label className="sr-only" htmlFor="payroll-search">
+            {props.t("payroll.toolbar.search")}
+          </label>
+          <input
+            id="payroll-search"
+            type="search"
+            value={props.searchQuery}
+            onChange={(event) => props.onSearchQueryChange(event.target.value)}
+            placeholder={props.t("payroll.toolbar.search")}
+            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+          />
+        </div>
+
+        <select
+          value={props.statusFilter}
+          onChange={(event) =>
+            props.onStatusFilterChange(event.target.value as PayrollStatusFilter)
+          }
+          aria-label={props.t("payroll.toolbar.status")}
+          className="h-11 w-[150px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+        >
+          {statusOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={props.payTypeFilter}
+          onChange={(event) =>
+            props.onPayTypeFilterChange(event.target.value as PayrollPayTypeFilter)
+          }
+          aria-label={props.t("payroll.toolbar.payType")}
+          className="h-11 w-[150px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+        >
+          {payTypeOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          onClick={() => void props.onExportExcel()}
+          disabled={props.loading || props.exporting}
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-600 disabled:opacity-50"
+        >
+          <Download className="h-4 w-4" />
+          {props.exporting
+            ? props.t("payroll.state.exporting")
+            : props.t("payroll.actions.exportExcel")}
+        </button>
+      </div>
     </div>
   );
 }

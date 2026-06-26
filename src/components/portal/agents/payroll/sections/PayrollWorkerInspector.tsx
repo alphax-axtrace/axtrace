@@ -2,6 +2,7 @@
 
 import AxCollapsibleSection from "@/components/shared/ui/AxCollapsibleSection";
 import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
+import { formatWorkingPackage } from "@/lib/payroll/formatters";
 
 import type {
   PayrollPreviewRow,
@@ -101,7 +102,7 @@ export default function PayrollWorkerInspector({
           <div className="grid gap-2 sm:grid-cols-2">
             <InfoBlock
               label={t("payroll.table.payrollPackage")}
-              value={row.payrollPackage}
+              value={formatWorkingPackage(row.payrollPackage)}
             />
             <InfoBlock label={t("payroll.table.payType")} value={row.payType} />
             <InfoBlock

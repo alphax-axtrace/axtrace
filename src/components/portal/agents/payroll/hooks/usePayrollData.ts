@@ -81,6 +81,25 @@ export type UsePayrollDataResult = {
   setSearchQuery: (query: string) => void;
 };
 
+function formatDateOnly(value: Date): string {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getCurrentMonthPeriod(): { startDate: string; endDate: string } {
+  const now = new Date();
+  const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+  const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+  return {
+    startDate: formatDateOnly(startDate),
+    endDate: formatDateOnly(endDate),
+  };
+}
+
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -144,8 +163,14 @@ export function usePayrollData(
   const [cycles, setCycles] = useState<PayrollCycle[]>([]);
   const [selectedCycleId, setSelectedCycleId] =
     useState<PayrollCycleId | null>(null);
-  const [selectedStartDate, setSelectedStartDate] = useState("2026-07-16");
-  const [selectedEndDate, setSelectedEndDate] = useState("2026-08-15");
+  const defaultPeriod = useMemo(() => getCurrentMonthPeriod(), []);
+
+  const [selectedStartDate, setSelectedStartDate] = useState(
+    defaultPeriod.startDate,
+  );
+  const [selectedEndDate, setSelectedEndDate] = useState(
+    defaultPeriod.endDate,
+  );
 
   const [validationSummary, setValidationSummary] =
     useState<PayrollValidationSummary | null>(null);
@@ -502,6 +527,24 @@ export function usePayrollData(
     // Date changes should call selectPayrollPeriod directly from the calendar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (previewItems.length === 0) {
+      setSelectedWorkerId(null);
+      return;
+    }
+
+    setSelectedWorkerId((currentWorkerId) => {
+      if (
+        currentWorkerId &&
+        previewItems.some((row) => row.workerId === currentWorkerId)
+      ) {
+        return currentWorkerId;
+      }
+
+      return previewItems[0].workerId;
+    });
+  }, [previewItems]);
 
   return {
     tenantId,

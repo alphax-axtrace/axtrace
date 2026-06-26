@@ -11,6 +11,8 @@ import {
   getPayrollStatusClass,
 } from "../selectors";
 
+import { formatWorkingPackage } from "@/lib/payroll/formatters";
+
 type Props = {
   rows: PayrollPreviewRow[];
   selectedWorkerId: PayrollWorkerId | null;
@@ -101,7 +103,7 @@ export default function PayrollPreviewList({
                         {formatPayrollAmount(row.netPay)}
                       </div>
                       <div className="mt-1 text-slate-400">
-                        {row.payrollPackage || "-"}
+                        {formatWorkingPackage(row.payrollPackage)}
                       </div>
                     </div>
                   </div>

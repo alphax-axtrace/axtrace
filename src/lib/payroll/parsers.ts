@@ -149,10 +149,18 @@ export function parsePayrollPreviewRows(value: unknown): PayrollPreviewRow[] {
     payrollCycleId: readString(item, "payroll_cycle_id"),
     workerId: readString(item, "worker_id"),
     workerName: readString(item, "worker_name"),
-    payrollPackage: readString(item, "payroll_package"),
+    payrollPackage:
+      readString(item, "working_package") ||
+      readString(item, "payroll_package") ||
+      readString(item, "payroll_package_code") ||
+      readString(item, "payroll_package_id"),
     payType: readString(item, "pay_type"),
     workedHours: readNumber(item, "worked_hours"),
-    workedDays: readNumber(item, "worked_days"),
+    workedDays: readNumber(
+      item,
+      "worked_day_count",
+      readNumber(item, "worked_days"),
+    ),
     assignmentCount: readNumber(item, "assignment_count"),
     grossPay: readNumber(item, "gross_pay"),
     netPay: readNumber(item, "net_pay"),
