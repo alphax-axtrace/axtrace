@@ -8,13 +8,14 @@ import inspector from "./inspector";
 import workspace from "./workspace";
 import appShell from "./appShell";
 import controlTower from "./controlTower";
-import roomControl  from "./roomControl";
-import workforceInsight  from "./workforceInsight";
-import replay  from "./replay";
-import salesTraction  from "./salesTraction";
-import workforceAvailability  from "./workforceAvailability";
+import roomControl from "./roomControl";
+import workforceInsight from "./workforceInsight";
+import replay from "./replay";
+import salesTraction from "./salesTraction";
+import workforceAvailability from "./workforceAvailability";
 import supportHub from "./supportHub";
 import finance from "./finance";
+import payroll from "./payroll";
 import opsIntake from "./opsIntake";
 
 const zhCN = {
@@ -35,6 +36,7 @@ const zhCN = {
   workforceAvailability,
   supportHub,
   finance,
+  payroll,
   opsIntake,
 };
 

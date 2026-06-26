@@ -15,6 +15,7 @@ import salesTraction from "./salesTraction";
 import workforceAvailability from "./workforceAvailability";
 import supportHub from "./supportHub";
 import finance from "./finance";
+import payroll from "./payroll";
 import opsIntake from "./opsIntake";
 
 const jaJP = {
@@ -35,6 +36,7 @@ const jaJP = {
   workforceAvailability,
   supportHub,
   finance,
+  payroll,
   opsIntake,
 };
 
