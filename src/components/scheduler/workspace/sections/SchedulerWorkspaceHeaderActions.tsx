@@ -108,42 +108,47 @@ export default function SchedulerWorkspaceHeaderActions({
     return (
         <div className="flex flex-wrap items-center gap-2">
             {/*Runtime / Plan */}
-            <div className="relative inline-flex h-9 items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
-                <span
-                    aria-hidden="true"
-                    className={[
-                        "absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-lg bg-blue-600 shadow-sm",
-                        "transition-transform duration-200 ease-out",
-                        viewMode === "quickload" ? "translate-x-0" : "translate-x-full",
-                    ].join(" ")}
-                />
+            {/* Runtime / Plan (Hidden during Soft Launch) */}
+            {false && (
+                <div className="relative inline-flex h-9 items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
+                    <span
+                        aria-hidden="true"
+                        className={[
+                            "absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-lg bg-blue-600 shadow-sm",
+                            "transition-transform duration-200 ease-out",
+                            viewMode === "quickload"
+                                ? "translate-x-0"
+                                : "translate-x-full",
+                        ].join(" ")}
+                    />
 
-                <button
-                    type="button"
-                    onClick={() => onViewModeChange("quickload")}
-                    className={[
-                        "relative z-10 h-7 w-[72px] rounded-lg text-xs font-semibold transition-none",
-                        viewMode === "quickload"
-                            ? "text-white"
-                            : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
-                    ].join(" ")}
-                >
-                    {labels.runtime}
-                </button>
+                    <button
+                        type="button"
+                        onClick={() => onViewModeChange("quickload")}
+                        className={[
+                            "relative z-10 h-7 w-[72px] rounded-lg text-xs font-semibold transition-none",
+                            viewMode === "quickload"
+                                ? "text-white"
+                                : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
+                        ].join(" ")}
+                    >
+                        {labels.runtime}
+                    </button>
 
-                <button
-                    type="button"
-                    onClick={() => onViewModeChange("board")}
-                    className={[
-                        "relative z-10 h-7 w-[72px] rounded-lg text-xs font-semibold transition-none",
-                        viewMode === "board"
-                            ? "text-white"
-                            : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
-                    ].join(" ")}
-                >
-                    {labels.plan}
-                </button>
-            </div>
+                    <button
+                        type="button"
+                        onClick={() => onViewModeChange("board")}
+                        className={[
+                            "relative z-10 h-7 w-[72px] rounded-lg text-xs font-semibold transition-none",
+                            viewMode === "board"
+                                ? "text-white"
+                                : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
+                        ].join(" ")}
+                    >
+                        {labels.plan}
+                    </button>
+                </div>
+            )}
 
             {/*Filter */}
             <button

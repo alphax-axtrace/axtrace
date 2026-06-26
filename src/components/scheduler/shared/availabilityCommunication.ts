@@ -110,21 +110,90 @@ function buildAvailabilityValue(input: {
   return overlay.label;
 }
 
-function getShiftOutletLabel(shifts: QuickLoadShift[]): string {
-  const outletNames = Array.from(
-    new Set(
-      shifts
-        .filter((shift) => !shift.isOff)
-        .map(
-          (shift) =>
-            shift.outletName || shift.outletShortCode || shift.outletId,
-        )
-        .map((value) => value.trim())
-        .filter(Boolean),
-    ),
-  );
+function formatShiftTime(shift: QuickLoadShift): string {
+  if (!shift.start || !shift.end) {
+    return "";
+  }
 
-  return outletNames.join(" / ");
+  return `${shift.start} - ${shift.end}`;
+}
+
+function formatShiftDuration(shift: QuickLoadShift): string {
+  if (!Number.isFinite(shift.durationHours) || shift.durationHours <= 0) {
+    return "";
+  }
+
+  return `${shift.durationHours}h`;
+}
+
+function getShiftLabel(shift: QuickLoadShift): string {
+  return (
+    shift.outletName ||
+    shift.outletShortCode ||
+    shift.outletId ||
+    shift.shift ||
+    ""
+  ).trim();
+}
+
+function buildRuntimeShiftValue(input: {
+  shifts: QuickLoadShift[];
+  labels: AvailabilityCommunicationLabels;
+}): string {
+  const { shifts, labels } = input;
+
+  if (shifts.length === 0) {
+    return "";
+  }
+
+  if (shifts.every((shift) => shift.isOff)) {
+    return labels.off;
+  }
+
+  return shifts
+    .filter((shift) => !shift.isOff)
+    .map((shift) =>
+      [formatShiftTime(shift), formatShiftDuration(shift), getShiftLabel(shift)]
+        .filter(Boolean)
+        .join(" - "),
+    )
+    .filter(Boolean)
+    .join(" / ");
+}
+
+function isBeforeToday(isoDate: string): boolean {
+  const today = new Date();
+  const target = new Date(isoDate);
+
+  today.setHours(0, 0, 0, 0);
+  target.setHours(0, 0, 0, 0);
+
+  return target < today;
+}
+
+function buildScheduleValue(input: {
+  date: string;
+  overlay?: QuickLoadAvailabilityOverlay;
+  shifts: QuickLoadShift[];
+  labels: AvailabilityCommunicationLabels;
+}): string {
+  const runtimeValue = buildRuntimeShiftValue({
+    shifts: input.shifts,
+    labels: input.labels,
+  });
+
+  if (runtimeValue) {
+    return runtimeValue;
+  }
+
+  if (isBeforeToday(input.date)) {
+    return "";
+  }
+
+  return buildAvailabilityValue({
+    overlay: input.overlay,
+    labels: input.labels,
+  });
 }
 
 export function buildAvailabilityCommunicationText(
@@ -177,15 +246,14 @@ export function buildAvailabilityCommunicationText(
       const overlay = day.availability?.[0];
       const weekday = formatWeekday(day.date, locale);
 
-      const value = buildAvailabilityValue({
+      const value = buildScheduleValue({
+        date: day.date,
         overlay,
+        shifts: day.shifts,
         labels,
       });
 
-      const outletLabel = getShiftOutletLabel(day.shifts);
-      const outletSuffix = outletLabel ? ` - ${outletLabel}` : "";
-
-      lines.push(`${weekday} - ${value}${outletSuffix}`);
+      lines.push(value ? `${weekday} - ${value}` : weekday);
     });
 
     lines.push("");
