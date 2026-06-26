@@ -78,12 +78,14 @@ import { Check, Copy } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   buildQuickLoadState,
+  buildWorkerDateRangeRows,
   buildWorkerMonthRows,
   buildWorkerWeekRows,
 } from "./quickLoadTransform";
 import { QuickLoadToolbar } from "./QuickLoadToolbar";
 import { WorkerWeekView } from "./WorkerWeekView";
 import { WorkerMonthView } from "./WorkerMonthView";
+import { WorkerDateRangeCalendarView } from "./WorkerDateRangeCalendarView";
 import { SchedulerBulkEditModal } from "./SchedulerBulkEditModal";
 import SchedulerQuickAddModal, {
   type QuickAddDraft,
@@ -339,6 +341,40 @@ function unknownRowsToBoardRows(rows: unknown[]): SchedulerBoardRow[] {
   return toBoardRows(rows.filter(isSchedulerBoardRow));
 }
 
+function extractRuntimeRangeItems(input: unknown): unknown[] {
+  if (!input || typeof input !== "object") {
+    return [];
+  }
+
+  const record = input as Record<string, unknown>;
+
+  if (Array.isArray(record.items)) {
+    return record.items;
+  }
+
+  const data = record.data;
+
+  if (data && typeof data === "object") {
+    const dataRecord = data as Record<string, unknown>;
+
+    if (Array.isArray(dataRecord.items)) {
+      return dataRecord.items;
+    }
+
+    const nestedData = dataRecord.data;
+
+    if (nestedData && typeof nestedData === "object") {
+      const nestedRecord = nestedData as Record<string, unknown>;
+
+      if (Array.isArray(nestedRecord.items)) {
+        return nestedRecord.items;
+      }
+    }
+  }
+
+  return [];
+}
+
 const bulkToolbarButtonClass =
   "inline-flex items-center rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
 
@@ -383,6 +419,12 @@ export function QuickLoadRoot({
   );
   const [monthRuntimeRangeKey, setMonthRuntimeRangeKey] = useState("");
   const [monthRuntimeLoading, setMonthRuntimeLoading] = useState(false);
+
+  const [customRuntimeRows, setCustomRuntimeRows] = useState<
+    SchedulerBoardRow[]
+  >([]);
+  const [customRuntimeRangeKey, setCustomRuntimeRangeKey] = useState("");
+  const [customRuntimeLoading, setCustomRuntimeLoading] = useState(false);
   type AvailabilityReplacementSlice = {
     workerId: string;
     date: string;
@@ -662,7 +704,9 @@ export function QuickLoadRoot({
           rows: [],
         };
       }
-      const replacementRows = unknownRowsToBoardRows(result.items);
+      const replacementRows = unknownRowsToBoardRows(
+        extractRuntimeRangeItems(result),
+      );
 
       setRuntimeReplacementSlices((current) => {
         const otherSlices = current.filter(
@@ -1232,8 +1276,20 @@ export function QuickLoadRoot({
 
   const activeMonthRangeKey = `${effectiveMonthStartDate}:${effectiveMonthEndDate}`;
 
+  const effectiveCustomStartDate =
+    filters.customStartDate || effectiveWeekStartDate;
+
+  const effectiveCustomEndDate =
+    filters.customEndDate || filters.customStartDate || effectiveWeekStartDate;
+
+  const activeCustomRangeKey = `${effectiveCustomStartDate}:${effectiveCustomEndDate}`;
+
   const monthRuntimeReady =
     monthRuntimeRows.length > 0 && monthRuntimeRangeKey === activeMonthRangeKey;
+
+  const customRuntimeReady =
+    customRuntimeRows.length > 0 &&
+    customRuntimeRangeKey === activeCustomRangeKey;
 
   const quickLoadState = useMemo(() => {
     if (typeof schedulerState !== "object" || schedulerState === null) {
@@ -1271,7 +1327,11 @@ export function QuickLoadRoot({
             ? monthRuntimeReady
               ? monthRuntimeRows
               : []
-            : projectedRows,
+            : filters.periodMode === "custom"
+              ? customRuntimeReady
+                ? customRuntimeRows
+                : []
+              : projectedRows,
         injectedRows: [],
         optimisticDeletedRowIds: [],
       }),
@@ -1288,6 +1348,8 @@ export function QuickLoadRoot({
     filters.periodMode,
     monthRuntimeReady,
     monthRuntimeRows,
+    customRuntimeReady,
+    customRuntimeRows,
   ]);
 
   const effectiveToolbarStartDate =
@@ -1326,7 +1388,7 @@ export function QuickLoadRoot({
           return;
         }
 
-        const replacementRows = unknownRowsToBoardRows(result.items);
+        const replacementRows = unknownRowsToBoardRows(result.items ?? []);
 
         requestAnimationFrame(() => {
           if (cancelled) {
@@ -1362,6 +1424,75 @@ export function QuickLoadRoot({
     monthRuntimeRangeKey,
   ]);
 
+  useEffect(() => {
+    if (filters.periodMode !== "custom") {
+      return;
+    }
+
+    const rangeKey = activeCustomRangeKey;
+
+    if (customRuntimeRangeKey === rangeKey) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadCustomRuntimeRows(): Promise<void> {
+      setCustomRuntimeLoading(true);
+
+      try {
+        const result = await fetchRuntimeRowsForDateRange({
+          tenant_id: tenantId,
+          start_date: effectiveCustomStartDate,
+          end_date: effectiveCustomEndDate,
+        });
+
+        if (!result.ok) {
+          return;
+        }
+
+        if (cancelled) {
+          return;
+        }
+
+        const replacementRows = unknownRowsToBoardRows(
+          extractRuntimeRangeItems(result),
+        );
+
+        requestAnimationFrame(() => {
+          if (cancelled) {
+            return;
+          }
+
+          setCustomRuntimeRows(replacementRows);
+          setCustomRuntimeRangeKey(rangeKey);
+        });
+      } catch (error) {
+        console.error(
+          "[QuickLoadRoot] failed to load custom runtime rows",
+          error,
+        );
+      } finally {
+        if (!cancelled) {
+          setCustomRuntimeLoading(false);
+        }
+      }
+    }
+
+    void loadCustomRuntimeRows();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    filters.periodMode,
+    tenantId,
+    effectiveCustomStartDate,
+    effectiveCustomEndDate,
+    activeCustomRangeKey,
+    customRuntimeRangeKey,
+  ]);
+
   const availabilityLookup = useMemo(() => {
     const lookup = new Map<string, QuickLoadAvailabilityOverlay[]>();
 
@@ -1384,12 +1515,24 @@ export function QuickLoadRoot({
   }, [availabilityOverlays]);
 
   const workerWeekRows = useMemo(() => {
-    const rows = buildWorkerWeekRows({
-      quickLoadState,
-      startDate: effectiveWeekStartDate,
-      workerIds: filters.workerIds,
-      outletIds: filters.outletIds,
-    });
+    const rows =
+      filters.periodMode === "custom"
+        ? buildWorkerDateRangeRows({
+            quickLoadState,
+            startDate: filters.customStartDate || effectiveWeekStartDate,
+            endDate:
+              filters.customEndDate ||
+              filters.customStartDate ||
+              effectiveWeekStartDate,
+            workerIds: filters.workerIds,
+            outletIds: filters.outletIds,
+          })
+        : buildWorkerWeekRows({
+            quickLoadState,
+            startDate: effectiveWeekStartDate,
+            workerIds: filters.workerIds,
+            outletIds: filters.outletIds,
+          });
 
     const rowsWithAvailability = rows.map((row) => {
       const workerAvailabilityKeyPrefix = normalizeWorkerIdForAvailability(
@@ -1496,6 +1639,9 @@ export function QuickLoadRoot({
   }, [
     quickLoadState,
     effectiveWeekStartDate,
+    filters.periodMode,
+    filters.customStartDate,
+    filters.customEndDate,
     filters.workerIds,
     filters.outletIds,
     filters.responseFilter,
@@ -1661,6 +1807,7 @@ export function QuickLoadRoot({
 
   const hasWorkers = quickLoadState.workers.length > 0;
   const isMonthMode = filters.periodMode === "month";
+  const isCustomMode = filters.periodMode === "custom";
 
   const visibleSelectableShifts = useMemo<QuickLoadSelectedShift[]>(() => {
     const sourceRows = isMonthMode ? workerMonthRows : visibleWorkerWeekRows;
@@ -2211,7 +2358,6 @@ export function QuickLoadRoot({
                 </div>
               </div>
             ) : null}
-
             {isMonthMode ? (
               <div className="relative h-full min-h-0">
                 {monthRuntimeLoading ? (
@@ -2219,11 +2365,30 @@ export function QuickLoadRoot({
                     {t("scheduler.quickload.loadingMonth")}
                   </div>
                 ) : null}
+
                 <WorkerMonthView
                   tenantId={tenantId}
                   year={filters.year}
                   month={filters.month}
                   rows={workerMonthRows}
+                  selectionMode={selectionMode}
+                  selectedShiftIds={selectedShiftIds}
+                  onToggleShiftSelection={handleToggleShiftSelection}
+                />
+              </div>
+            ) : isCustomMode ? (
+              <div className="relative h-full min-h-0">
+                {customRuntimeLoading ? (
+                  <div className="pointer-events-none absolute right-4 top-4 z-30 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-950/90 dark:text-slate-300">
+                    {t("scheduler.quickload.loading")}
+                  </div>
+                ) : null}
+
+                <WorkerDateRangeCalendarView
+                  tenantId={tenantId}
+                  startDate={effectiveCustomStartDate}
+                  endDate={effectiveCustomEndDate}
+                  rows={visibleWorkerWeekRows}
                   selectionMode={selectionMode}
                   selectedShiftIds={selectedShiftIds}
                   onToggleShiftSelection={handleToggleShiftSelection}

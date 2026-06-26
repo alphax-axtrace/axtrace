@@ -26,12 +26,16 @@ import {
   parseHourMinutes,
 } from "./workspaceFormatters";
 
-export function getWorkerType(worker: SchedulerState["workers"][number]): string {
+export function getWorkerType(
+  worker: SchedulerState["workers"][number],
+): string {
   const record = worker as unknown as Record<string, unknown>;
   return getString(record["worker_type"]) ?? getString(record["type"]) ?? "";
 }
 
-export function getWorkerZones(worker: SchedulerState["workers"][number]): string[] {
+export function getWorkerZones(
+  worker: SchedulerState["workers"][number],
+): string[] {
   const record = worker as unknown as Record<string, unknown>;
 
   const preferredLocations = getStringArray(record["preferred_locations"]);
@@ -58,7 +62,7 @@ export function getOutletLabel(slot: JobSlot): string {
 
 export function getOutletZoneBySlot(
   slot: JobSlot,
-  outlets: SchedulerState["outlets"]
+  outlets: SchedulerState["outlets"],
 ): string {
   const record = slot as unknown as Record<string, unknown>;
   const slotOutletId = getString(record["outlet_id"]) ?? "";
@@ -79,7 +83,9 @@ export function getOutletZoneBySlot(
   if (!outlet) return "";
 
   const outletRecord = outlet as unknown as Record<string, unknown>;
-  return getString(outletRecord["zone"]) ?? getString(outletRecord["location"]) ?? "";
+  return (
+    getString(outletRecord["zone"]) ?? getString(outletRecord["location"]) ?? ""
+  );
 }
 
 export function countUnassignedSlots(state: SchedulerState): number {
@@ -87,10 +93,15 @@ export function countUnassignedSlots(state: SchedulerState): number {
 
   for (const slot of state.slots) {
     const status = String(
-      (slot as unknown as Record<string, unknown>)["status"] ?? ""
+      (slot as unknown as Record<string, unknown>)["status"] ?? "",
     ).toUpperCase();
 
-    if (!status || status === "UNASSIGNED" || status === "OPEN" || status === "EMPTY") {
+    if (
+      !status ||
+      status === "UNASSIGNED" ||
+      status === "OPEN" ||
+      status === "EMPTY"
+    ) {
       count += 1;
     }
   }
@@ -100,10 +111,15 @@ export function countUnassignedSlots(state: SchedulerState): number {
 
 export function isSlotUnassigned(slot: JobSlot): boolean {
   const status = String(
-    (slot as unknown as Record<string, unknown>)["status"] ?? ""
+    (slot as unknown as Record<string, unknown>)["status"] ?? "",
   ).toUpperCase();
 
-  return !status || status === "UNASSIGNED" || status === "OPEN" || status === "EMPTY";
+  return (
+    !status ||
+    status === "UNASSIGNED" ||
+    status === "OPEN" ||
+    status === "EMPTY"
+  );
 }
 
 export function getSlotDayKey(slot: JobSlot): string {
@@ -118,7 +134,8 @@ export function getSlotStartValue(slot: JobSlot): string {
 
 export function getSlotDurationHours(slot: JobSlot): number {
   const record = slot as unknown as Record<string, unknown>;
-  const start = getString(record["start"]) ?? getString(record["start_time"]) ?? "";
+  const start =
+    getString(record["start"]) ?? getString(record["start_time"]) ?? "";
   const end = getString(record["end"]) ?? getString(record["end_time"]) ?? "";
 
   const startMin = parseHourMinutes(start);
@@ -135,7 +152,7 @@ export function countAssignedSlots(state: SchedulerState): number {
 
   for (const slot of state.slots) {
     const status = String(
-      (slot as unknown as Record<string, unknown>)["status"] ?? ""
+      (slot as unknown as Record<string, unknown>)["status"] ?? "",
     ).toUpperCase();
 
     if (status === "ASSIGNED") {
@@ -152,8 +169,11 @@ export function getCoveragePct(assigned: number, total: number): number {
 }
 
 export function getWeekLabelSafe(
-  outputJson: { state: { week?: { label?: string } }; meta?: { weekLabel?: string } },
-  state: SchedulerState
+  outputJson: {
+    state: { week?: { label?: string } };
+    meta?: { weekLabel?: string };
+  },
+  state: SchedulerState,
 ): string {
   return (
     state.week?.label ??
@@ -165,7 +185,7 @@ export function getWeekLabelSafe(
 
 export function getConfidencePctSafe(
   outputJson: { meta?: { confidencePct?: number } },
-  state: SchedulerState
+  state: SchedulerState,
 ): number | null {
   const insightConfidence = getNum(state.insights?.confidence);
 
@@ -176,12 +196,33 @@ export function getConfidencePctSafe(
   return getNum(outputJson.meta?.confidencePct);
 }
 
-export function compareOpenShiftSlotsForNavigation(a: JobSlot, b: JobSlot): number {
+function getSlotNavigationId(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["id"]) ??
+    getString(record["slot_id"]) ??
+    getString(record["source_sk"]) ??
+    getString(record["sk"]) ??
+    getString(record["assignment_sk_v2"]) ??
+    getString(record["assignment_sk"]) ??
+    ""
+  );
+}
+
+export function compareOpenShiftSlotsForNavigation(
+  a: JobSlot,
+  b: JobSlot,
+): number {
   const aRecord = a as unknown as Record<string, unknown>;
   const bRecord = b as unknown as Record<string, unknown>;
 
-  const dayA = formatDayLabel(aRecord["dow"] ?? aRecord["day"] ?? aRecord["weekday"] ?? a.dow);
-  const dayB = formatDayLabel(bRecord["dow"] ?? bRecord["day"] ?? bRecord["weekday"] ?? b.dow);
+  const dayA = formatDayLabel(
+    aRecord["dow"] ?? aRecord["day"] ?? aRecord["weekday"] ?? a.dow,
+  );
+  const dayB = formatDayLabel(
+    bRecord["dow"] ?? bRecord["day"] ?? bRecord["weekday"] ?? b.dow,
+  );
 
   const dayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const dayIndexA = dayOrder.indexOf(dayA);
@@ -201,5 +242,5 @@ export function compareOpenShiftSlotsForNavigation(a: JobSlot, b: JobSlot): numb
     return outletCompare;
   }
 
-  return a.id.localeCompare(b.id);
+  return getSlotNavigationId(a).localeCompare(getSlotNavigationId(b));
 }

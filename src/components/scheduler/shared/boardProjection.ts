@@ -106,9 +106,9 @@ function boardRowMatchesId(row: SchedulerBoardRow, targetId: string): boolean {
 }
 
 export function getBoardRowIdentityKeys(row: SchedulerBoardRow): string[] {
-  return BOARD_ROW_ID_FIELDS.map((field) =>
-    getBoardRowStringField(row, field),
-  ).filter((id): id is string => Boolean(id));
+  return [...BOARD_ROW_ID_FIELDS, ...BOARD_ROW_LEGACY_MATCH_FIELDS]
+    .map((field) => getBoardRowStringField(row, field))
+    .filter((id): id is string => Boolean(id));
 }
 
 function hasIdentityOverlap(row: SchedulerBoardRow, ids: Set<string>): boolean {
