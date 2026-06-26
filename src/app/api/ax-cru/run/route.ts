@@ -26,6 +26,48 @@ function normalize(value?: string | null): string {
   return String(value || "").trim();
 }
 
+function readJsonCookieValue(req: NextRequest, name: string): unknown {
+  const raw = normalize(req.cookies.get(name)?.value);
+
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(decodeURIComponent(raw)) as unknown;
+  } catch {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  }
+}
+
+function readEmailFromJsonCookie(req: NextRequest, name: string): string {
+  const value = readJsonCookieValue(req, name);
+
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return "";
+  }
+
+  const candidate = value as {
+    email?: unknown;
+    userId?: unknown;
+  };
+
+  const email =
+    typeof candidate.email === "string" ? candidate.email : "";
+
+  if (email) {
+    return normalize(email);
+  }
+
+  return typeof candidate.userId === "string"
+    ? normalize(candidate.userId)
+    : "";
+}
+
 function resolveCookieActor(req: NextRequest): string {
   const axEmail = normalize(req.cookies.get("ax_email")?.value);
   if (axEmail) return axEmail;
@@ -35,6 +77,12 @@ function resolveCookieActor(req: NextRequest): string {
 
   const axUser = normalize(req.cookies.get("ax_user")?.value);
   if (axUser) return axUser;
+
+  const axSessionActor = readEmailFromJsonCookie(req, "ax_session");
+  if (axSessionActor) return axSessionActor;
+
+  const axLangActor = readEmailFromJsonCookie(req, "ax_lang");
+  if (axLangActor) return axLangActor;
 
   return "";
 }
@@ -124,7 +172,14 @@ export async function POST(req: NextRequest) {
     const contextActor = resolveContextActor(context);
     const cookieActor = resolveCookieActor(req);
     const devActor = resolveDevActor(req);
-
+    console.log("[AX-CRU]", {
+      tenant,
+      contextActor,
+      cookieActor,
+      devActor,
+      sessionUser: context.sessionUser,
+      cookies: req.cookies.getAll().map((c) => c.name),
+    });
     const isDemoRead = tenant === "demo" && isReadOnlyAction(body.action);
 
     const actor =
@@ -132,11 +187,12 @@ export async function POST(req: NextRequest) {
       cookieActor ||
       devActor ||
       (isSchedulerRuntimeRead(body) ||
-      isSchedulerProjectionRead(body) ||
-      isDemoRead
+        isSchedulerProjectionRead(body) ||
+        isDemoRead
         ? RUNTIME_READ_ACTOR
         : "");
 
+    console.log("[AX-CRU] resolved actor =", actor);
     if (!actor) {
       return NextResponse.json(
         {
