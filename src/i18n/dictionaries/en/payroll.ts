@@ -24,7 +24,9 @@ const payroll = {
     startDate: "Start Date",
     endDate: "End Date",
     status: "Status",
+    rule: "Cycle Rule",
     currency: "Currency",
+    nextCycle: "Next Cycle",
   },
 
   toolbar: {
