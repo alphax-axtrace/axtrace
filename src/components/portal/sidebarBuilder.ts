@@ -86,3 +86,31 @@ export function buildSidebar(
     groups,
   };
 }
+
+export function getSidebarAppKeys(model: SidebarModel): AppKey[] {
+  const keys: AppKey[] = [];
+
+  model.pinned.forEach((agent) => {
+    if (!keys.includes(agent.key)) {
+      keys.push(agent.key);
+    }
+  });
+
+  const groupOrder: AgentGroup[] = [
+    "home",
+    "monitor",
+    "investigate",
+    "operate",
+    "knowledge",
+  ];
+
+  groupOrder.forEach((group) => {
+    model.groups[group].forEach((agent) => {
+      if (!keys.includes(agent.key)) {
+        keys.push(agent.key);
+      }
+    });
+  });
+
+  return keys;
+}
