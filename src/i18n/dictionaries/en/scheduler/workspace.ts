@@ -118,6 +118,17 @@ const workspace = {
     customRangeHelper: "Select custom date range",
     mode: "Date Mode",
     today: "Today",
+
+    past: "Past",
+    future: "Future",
+
+    lastWeek: "Last Week",
+    last2Weeks: "Last 2 Weeks",
+    monthToDate: "Month to Date",
+
+    next2Weeks: "Next 2 Weeks",
+    nextMonth: "Next Month",
+    next3Months: "Next 3 Months",
   },
 
   admin: {

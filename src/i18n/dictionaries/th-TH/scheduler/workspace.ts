@@ -149,6 +149,16 @@ const workspace = {
     customRangeHelper: "เลือกช่วงวันที่แบบกำหนดเอง",
     mode: "โหมดวันที่",
     today: "วันนี้",
+    past: "ที่ผ่านมา",
+    future: "อนาคต",
+
+    lastWeek: "สัปดาห์ที่แล้ว",
+    last2Weeks: "2 สัปดาห์ที่ผ่านมา",
+    monthToDate: "เดือนนี้ถึงปัจจุบัน",
+
+    next2Weeks: "2 สัปดาห์ข้างหน้า",
+    nextMonth: "เดือนหน้า",
+    next3Months: "3 เดือนข้างหน้า",
   },
 
   admin: {
