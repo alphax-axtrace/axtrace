@@ -1,10 +1,8 @@
 // src/components/scheduler/shared/availabilityCommunication.ts
 
+import type { QuickLoadAvailabilityOverlay } from "../quickload/availabilityTypes";
 import type {
-  QuickLoadAvailabilityOverlay,
-} from "../quickload/availabilityTypes";
-
-import type {
+  QuickLoadShift,
   QuickLoadWorkerWeekRow,
 } from "../quickload/types";
 
@@ -14,6 +12,8 @@ export type AvailabilityCommunicationChannel =
   | "clipboard";
 
 export type AvailabilityCommunicationLabels = {
+  title: string;
+  period: string;
   fullDay: string;
   after: string;
   before: string;
@@ -30,10 +30,17 @@ type BuildAvailabilityCommunicationTextInput = {
   locale?: string;
 };
 
-function formatWeekday(
-  isoDate: string,
-  locale: string
-): string {
+function formatDayMonthYear(isoDate: string, locale: string): string {
+  const date = new Date(isoDate);
+
+  return date.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatWeekday(isoDate: string, locale: string): string {
   const date = new Date(isoDate);
 
   const dayMonth = date.toLocaleDateString(locale, {
@@ -46,6 +53,16 @@ function formatWeekday(
   });
 
   return `${dayMonth} ${weekday}`;
+}
+
+function buildPeriodLabel(input: {
+  template: string;
+  start: string;
+  end: string;
+}): string {
+  return input.template
+    .replace("{start}", input.start)
+    .replace("{end}", input.end);
 }
 
 function buildAvailabilityValue(input: {
@@ -70,10 +87,7 @@ function buildAvailabilityValue(input: {
     return `${labels.before} ${overlay.end ?? ""}`.trim();
   }
 
-  if (
-    overlay.mode === "BETWEEN" &&
-    overlay.displayType === "constraint"
-  ) {
+  if (overlay.mode === "BETWEEN" && overlay.displayType === "constraint") {
     return `${labels.school} ${overlay.start ?? ""}-${overlay.end ?? ""}`.trim();
   }
 
@@ -81,10 +95,7 @@ function buildAvailabilityValue(input: {
     return `${overlay.start ?? ""}-${overlay.end ?? ""}`.trim();
   }
 
-  if (
-    overlay.mode === "OFF" ||
-    overlay.mode === "UNAVAILABLE"
-  ) {
+  if (overlay.mode === "OFF" || overlay.mode === "UNAVAILABLE") {
     return labels.off;
   }
 
@@ -99,43 +110,61 @@ function buildAvailabilityValue(input: {
   return overlay.label;
 }
 
-export function buildAvailabilityCommunicationText(
-  input: BuildAvailabilityCommunicationTextInput
-): string {
-  const {
-    rows,
-    labels,
-    locale = "en-SG",
-  } = input;
-
-  const lines: string[] = [];
-const firstDate =
-  rows[0]?.days?.[0]?.date;
-
-if (firstDate) {
-  const formattedWeekStart = new Date(firstDate)
-    .toLocaleDateString(locale, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-
-  lines.push(
-    `Availability — Week of ${formattedWeekStart}`
+function getShiftOutletLabel(shifts: QuickLoadShift[]): string {
+  const outletNames = Array.from(
+    new Set(
+      shifts
+        .filter((shift) => !shift.isOff)
+        .map(
+          (shift) =>
+            shift.outletName || shift.outletShortCode || shift.outletId,
+        )
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
   );
 
-  lines.push("");
+  return outletNames.join(" / ");
 }
+
+export function buildAvailabilityCommunicationText(
+  input: BuildAvailabilityCommunicationTextInput,
+): string {
+  const { rows, labels, locale = "en-SG" } = input;
+
+  const lines: string[] = [];
+
+  const allDates = rows
+    .flatMap((row) => row.days.map((day) => day.date))
+    .filter(Boolean)
+    .sort();
+
+  const firstDate = allDates[0];
+  const lastDate = allDates[allDates.length - 1];
+
+  if (firstDate && lastDate) {
+    const formattedStart = formatDayMonthYear(firstDate, locale);
+    const formattedEnd = formatDayMonthYear(lastDate, locale);
+
+    lines.push(labels.title);
+    lines.push(
+      buildPeriodLabel({
+        template: labels.period,
+        start: formattedStart,
+        end: formattedEnd,
+      }),
+    );
+    lines.push("");
+  }
+
   rows.forEach((row) => {
-    const normalizedWorkerId = row.worker.id
-    .trim()
-    .toUpperCase();
+    const normalizedWorkerId = row.worker.id.trim().toUpperCase();
 
     if (
-    normalizedWorkerId.includes("MISC_CREW") ||
-    normalizedWorkerId.includes("MISC")
+      normalizedWorkerId.includes("MISC_CREW") ||
+      normalizedWorkerId.includes("MISC")
     ) {
-    return;
+      return;
     }
 
     if (!row.worker.active) {
@@ -146,18 +175,17 @@ if (firstDate) {
 
     row.days.forEach((day) => {
       const overlay = day.availability?.[0];
-
-      const weekday = formatWeekday(
-        day.date,
-        locale
-      );
+      const weekday = formatWeekday(day.date, locale);
 
       const value = buildAvailabilityValue({
         overlay,
         labels,
       });
 
-      lines.push(`${weekday} - ${value}`);
+      const outletLabel = getShiftOutletLabel(day.shifts);
+      const outletSuffix = outletLabel ? ` - ${outletLabel}` : "";
+
+      lines.push(`${weekday} - ${value}${outletSuffix}`);
     });
 
     lines.push("");

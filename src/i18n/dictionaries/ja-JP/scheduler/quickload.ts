@@ -3,13 +3,15 @@ const quickload = {
   exportWhatsappCopied: "コピー済",
 
   availabilityExport: {
-    fullDay: "終日可能",
+    title: "勤務スケジュール",
+    period: "期間: {start} – {end}",
+    fullDay: "終日",
     after: "以降",
     before: "以前",
     off: "OFF",
     leave: "休暇",
     school: "学校",
-    needHelp: "支援希望",
+    needHelp: "要サポート",
   },
 
   employmentAll: "全従業員",

@@ -3,13 +3,15 @@ const quickload = {
   exportWhatsappCopied: "已复制",
 
   availabilityExport: {
+    title: "工作排班",
+    period: "期间：{start} – {end}",
     fullDay: "全天",
     after: "之后",
     before: "之前",
     off: "OFF",
     leave: "请假",
-    school: "上学",
-    needHelp: "需要帮助",
+    school: "上课",
+    needHelp: "需要协助",
   },
 
   employmentAll: "全部员工",
