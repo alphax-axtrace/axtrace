@@ -70,6 +70,9 @@ import {
 } from "lucide-react";
 
 import Sidebar from "../Sidebar";
+import { buildSidebar, getSidebarAppKeys } from "../sidebarBuilder";
+import { TENANT_POLICY } from "../tenantPolicy";
+import { isSidebarRbacEnabled } from "../sidebarRbac";
 import ChatPanel, {
   type AssistantAnswerEvent,
   type ChatPanelHandle,
@@ -103,6 +106,7 @@ function audienceStorageKey(appKey: AppKey) {
 function uiStorageKey(k: string) {
   return `axtrace:ui:${k}`;
 }
+
 function safePrettyJson(v: unknown): string {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean") return String(v);
@@ -116,24 +120,42 @@ function safePrettyJson(v: unknown): string {
   return "";
 }
 
+function normalizeRequestedAppKey(raw: string | null): AppKey | null {
+  const value = String(raw || "")
+    .trim()
+    .toLowerCase();
+
+  if (!value) {
+    return null;
+  }
+
+  return value in APP_MODE_SUPPORT ? (value as AppKey) : null;
+}
+
 type WorkspaceRootProps = {
   isMiniMode?: boolean;
   forcedAppKey?: AppKey | null;
+  currentTenantId?: string | null;
+  currentUserRole?: string | null;
 };
+
+type TenantKey = keyof typeof TENANT_POLICY;
 
 export default function WorkspaceRoot({
   isMiniMode = false,
   forcedAppKey = null,
+  currentTenantId = null,
+  currentUserRole = null,
 }: WorkspaceRootProps) {
   const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-
+  const requestedAppKey = useMemo(() => {
+    return normalizeRequestedAppKey(searchParams?.get("app") ?? null);
+  }, [searchParams]);
   const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } =
     usePortalSession();
-
-  const selectedAppKey: AppKey | null = forcedAppKey ?? rawSelectedAppKey;
 
   useEffect(() => {
     if (rawSelectedAppKey) return;
@@ -144,27 +166,6 @@ export default function WorkspaceRoot({
      * App selection must come from tenant-authorized sidebar/session only.
      */
   }, [rawSelectedAppKey]);
-
-  const selectedApp = useMemo(() => {
-    if (!selectedAppKey) {
-      return null;
-    }
-
-    const app = APPS.find((a) => a.key === selectedAppKey);
-
-    if (!app) {
-      throw new Error(`[WorkspaceRoot] Unknown appKey=${selectedAppKey}`);
-    }
-
-    return app;
-  }, [selectedAppKey]);
-
-  const activeAppKey: AppKey | null = selectedApp?.key ?? null;
-
-  const resolvedAppName = useMemo(() => {
-    if (!selectedApp) return "AxTrace";
-    return selectedApp.labelKey ? t(selectedApp.labelKey) : selectedApp.name;
-  }, [selectedApp, t]);
 
   const [conversationId, setConversationId] = useState<string>("");
 
@@ -208,6 +209,79 @@ export default function WorkspaceRoot({
   // ✅ tenant label (SSR-safe, no setState-in-effect)
   const tenantLabel = useTenantLabel();
 
+  const resolvedTenantId = String(currentTenantId || "")
+    .trim()
+    .toLowerCase();
+
+  const safeTenant: TenantKey | null =
+    resolvedTenantId &&
+    Object.prototype.hasOwnProperty.call(TENANT_POLICY, resolvedTenantId)
+      ? (resolvedTenantId as TenantKey)
+      : null;
+
+  const isRbacTenant = Boolean(safeTenant && isSidebarRbacEnabled(safeTenant));
+
+  const sidebarRbacProps = {
+    currentUserRole,
+    sidebarRbacMode: "enforced" as const,
+  };
+
+  const visibleAppKeys = useMemo(() => {
+    if (!isRbacTenant || !safeTenant || !currentUserRole) {
+      return null;
+    }
+
+    const model = buildSidebar(safeTenant, undefined, {
+      mode: "enforced",
+      role: currentUserRole,
+    });
+
+    return getSidebarAppKeys(model);
+  }, [currentUserRole, isRbacTenant, safeTenant]);
+
+  const selectedAppKey = useMemo<AppKey | null>(() => {
+    const current = forcedAppKey ?? requestedAppKey ?? rawSelectedAppKey;
+
+    // RBAC disabled or not applicable
+    if (!visibleAppKeys) {
+      return current;
+    }
+
+    // Nothing selected yet
+    if (!current) {
+      return visibleAppKeys[0] ?? null;
+    }
+
+    // Allowed
+    if (visibleAppKeys.includes(current)) {
+      return current;
+    }
+
+    // Prevent URL/localStorage injection
+    return visibleAppKeys[0] ?? null;
+  }, [forcedAppKey, rawSelectedAppKey, visibleAppKeys]);
+
+  const selectedApp = useMemo(() => {
+    if (!selectedAppKey) {
+      return null;
+    }
+
+    const app = APPS.find((a) => a.key === selectedAppKey);
+
+    if (!app) {
+      throw new Error(`[WorkspaceRoot] Unknown appKey=${selectedAppKey}`);
+    }
+
+    return app;
+  }, [selectedAppKey]);
+
+  const activeAppKey: AppKey | null = selectedApp?.key ?? null;
+
+  const resolvedAppName = useMemo(() => {
+    if (!selectedApp) return "AxTrace";
+    return selectedApp.labelKey ? t(selectedApp.labelKey) : selectedApp.name;
+  }, [selectedApp, t]);
+
   // Load persisted desktop collapse
   useEffect(() => {
     try {
@@ -215,7 +289,7 @@ export default function WorkspaceRoot({
       const i = localStorage.getItem(uiStorageKey("inspectorCollapsed"));
       if (s === "1") setSidebarCollapsed(true);
       if (i === "1") setInspectorCollapsed(true);
-    } catch { }
+    } catch {}
   }, []);
 
   // Persist desktop collapse
@@ -225,7 +299,7 @@ export default function WorkspaceRoot({
         uiStorageKey("sidebarCollapsed"),
         sidebarCollapsed ? "1" : "0",
       );
-    } catch { }
+    } catch {}
   }, [sidebarCollapsed]);
 
   useEffect(() => {
@@ -234,7 +308,7 @@ export default function WorkspaceRoot({
         uiStorageKey("inspectorCollapsed"),
         inspectorCollapsed ? "1" : "0",
       );
-    } catch { }
+    } catch {}
   }, [inspectorCollapsed]);
 
   // Mount/unmount with animation timing
@@ -292,7 +366,7 @@ export default function WorkspaceRoot({
     try {
       const key = audienceStorageKey(activeAppKey);
       localStorage.setItem(key, audience);
-    } catch { }
+    } catch {}
   }, [activeAppKey, audience]);
 
   function onSelectApp(nextKey: AppKey) {
@@ -356,7 +430,13 @@ export default function WorkspaceRoot({
       return { ...prev, [appKey]: s };
     });
   }
-
+  console.log("[WorkspaceRoot]", {
+    forcedAppKey,
+    rawSelectedAppKey,
+    selectedAppKey,
+    currentTenantId,
+    currentUserRole,
+  });
   if (!selectedApp) return null;
 
   const lastAnswer = lastAnswerByApp[selectedApp.key] ?? "";
@@ -400,6 +480,7 @@ export default function WorkspaceRoot({
               onSelect={onSelectApp}
               collapsed={sidebarCollapsed}
               tenantLabel={tenantLabel}
+              {...sidebarRbacProps}
             />
           </div>
 
@@ -675,6 +756,7 @@ export default function WorkspaceRoot({
                 selectedKey={activeAppKey ?? "scheduler"}
                 collapsed={false}
                 tenantLabel={tenantLabel}
+                {...sidebarRbacProps}
                 onSelect={(k) => {
                   onSelectApp(k);
                   window.setTimeout(() => setSidebarOpen(false), 120);
