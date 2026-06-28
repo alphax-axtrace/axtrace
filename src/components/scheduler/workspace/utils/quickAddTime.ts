@@ -10,16 +10,23 @@
    - keep values in 24h format (backend safe)
    - display in 12h AM/PM (user friendly)
    - generate 15-minute time blocks
+   - support overnight shifts by allowing next-day end times
    - reusable across scheduler UI
    ====================================================================== */
 
 const QUICK_ADD_START_MINUTES = 7 * 60;
 const QUICK_ADD_END_MINUTES = 23 * 60 + 30;
+const QUICK_ADD_OVERNIGHT_END_MINUTES = 6 * 60;
+const QUICK_ADD_DAY_MINUTES = 24 * 60;
 const QUICK_ADD_TIME_STEP_MINUTES = 15;
 
 function toTimeOption(totalMinutes: number): string {
-  const hour = Math.floor(totalMinutes / 60);
-  const minute = totalMinutes % 60;
+  const normalizedMinutes =
+    ((totalMinutes % QUICK_ADD_DAY_MINUTES) + QUICK_ADD_DAY_MINUTES) %
+    QUICK_ADD_DAY_MINUTES;
+
+  const hour = Math.floor(normalizedMinutes / 60);
+  const minute = normalizedMinutes % 60;
 
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
@@ -30,6 +37,14 @@ function buildQuickAddTimeOptions(): string[] {
   for (
     let minutes = QUICK_ADD_START_MINUTES;
     minutes <= QUICK_ADD_END_MINUTES;
+    minutes += QUICK_ADD_TIME_STEP_MINUTES
+  ) {
+    options.push(toTimeOption(minutes));
+  }
+
+  for (
+    let minutes = 0;
+    minutes <= QUICK_ADD_OVERNIGHT_END_MINUTES;
     minutes += QUICK_ADD_TIME_STEP_MINUTES
   ) {
     options.push(toTimeOption(minutes));
@@ -68,7 +83,22 @@ export function toMinutes(value: string): number | null {
     return null;
   }
 
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+
   return hour * 60 + minute;
+}
+
+function toComparableEndMinutes(
+  startMinutes: number,
+  endMinutes: number,
+): number {
+  if (endMinutes <= startMinutes) {
+    return endMinutes + QUICK_ADD_DAY_MINUTES;
+  }
+
+  return endMinutes;
 }
 
 export function getEndTimeOptionsAfter(startTime: string): string[] {
@@ -80,7 +110,14 @@ export function getEndTimeOptionsAfter(startTime: string): string[] {
 
   return QUICK_ADD_TIME_OPTIONS.filter((time) => {
     const endMinutes = toMinutes(time);
-    return endMinutes !== null && endMinutes > startMinutes;
+    if (endMinutes === null) return false;
+
+    const comparableEndMinutes = toComparableEndMinutes(
+      startMinutes,
+      endMinutes,
+    );
+
+    return comparableEndMinutes > startMinutes;
   });
 }
 
@@ -102,9 +139,15 @@ export function addHoursToTimeOption(
   for (const option of QUICK_ADD_TIME_OPTIONS) {
     const optionMinutes = toMinutes(option);
     if (optionMinutes === null) continue;
-    if (optionMinutes <= startMinutes) continue;
 
-    const delta = Math.abs(optionMinutes - targetMinutes);
+    const comparableOptionMinutes = toComparableEndMinutes(
+      startMinutes,
+      optionMinutes,
+    );
+
+    if (comparableOptionMinutes <= startMinutes) continue;
+
+    const delta = Math.abs(comparableOptionMinutes - targetMinutes);
 
     if (delta < bestDelta) {
       bestDelta = delta;
