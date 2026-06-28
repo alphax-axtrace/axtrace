@@ -430,13 +430,7 @@ export default function WorkspaceRoot({
       return { ...prev, [appKey]: s };
     });
   }
-  console.log("[WorkspaceRoot]", {
-    forcedAppKey,
-    rawSelectedAppKey,
-    selectedAppKey,
-    currentTenantId,
-    currentUserRole,
-  });
+ 
   if (!selectedApp) return null;
 
   const lastAnswer = lastAnswerByApp[selectedApp.key] ?? "";

@@ -107,7 +107,7 @@ const URL_MODE_CONVERSATION = "conversation";
  */
 const LOGIN_PATH = "/login";
 function subscribeClientReady(): () => void {
-  return () => {};
+  return () => { };
 }
 
 function getClientReadySnapshot(): boolean {
@@ -748,22 +748,7 @@ function PortalRootInner({
   if (!mounted) {
     return null;
   }
-  console.log("[PortalRootInner]", {
-    tenant: tenantInfo.tenant,
-    initialMode,
-    allowedApps,
-    routeApp: routeState.effectiveApp,
-    effectiveApp,
-  });
-  console.log("[PortalRootInner]", {
-    href: window.location.href,
-    appParam: sp?.get("app"),
-    tenant: tenantInfo.tenant,
-    initialMode,
-    allowedApps,
-    routeApp: routeState.effectiveApp,
-    effectiveApp,
-  });
+
   return (
     <PortalSessionProvider
       key={`${initialMode}:${effectiveApp ?? "none"}`}
