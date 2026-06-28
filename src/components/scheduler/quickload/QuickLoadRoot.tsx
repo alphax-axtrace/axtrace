@@ -1120,8 +1120,8 @@ export function QuickLoadRoot({
 
           pay_rate:
             bulkEditDraft.updatePayRate &&
-              !bulkEditDraft.clearPayRate &&
-              Number.isFinite(payRateValue)
+            !bulkEditDraft.clearPayRate &&
+            Number.isFinite(payRateValue)
               ? payRateValue
               : undefined,
 
@@ -1520,21 +1520,21 @@ export function QuickLoadRoot({
     const rows =
       filters.periodMode === "custom"
         ? buildWorkerDateRangeRows({
-          quickLoadState,
-          startDate: filters.customStartDate || effectiveWeekStartDate,
-          endDate:
-            filters.customEndDate ||
-            filters.customStartDate ||
-            effectiveWeekStartDate,
-          workerIds: filters.workerIds,
-          outletIds: filters.outletIds,
-        })
+            quickLoadState,
+            startDate: filters.customStartDate || effectiveWeekStartDate,
+            endDate:
+              filters.customEndDate ||
+              filters.customStartDate ||
+              effectiveWeekStartDate,
+            workerIds: filters.workerIds,
+            outletIds: filters.outletIds,
+          })
         : buildWorkerWeekRows({
-          quickLoadState,
-          startDate: effectiveWeekStartDate,
-          workerIds: filters.workerIds,
-          outletIds: filters.outletIds,
-        });
+            quickLoadState,
+            startDate: effectiveWeekStartDate,
+            workerIds: filters.workerIds,
+            outletIds: filters.outletIds,
+          });
 
     const rowsWithAvailability = rows.map((row) => {
       const workerAvailabilityKeyPrefix = normalizeWorkerIdForAvailability(
@@ -2127,10 +2127,11 @@ export function QuickLoadRoot({
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="relative shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
         <div
-          className={`relative transition-all duration-300 ease-in-out ${showFilters
+          className={`relative transition-all duration-300 ease-in-out ${
+            showFilters
               ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
               : "max-h-0 overflow-hidden opacity-0"
-            }`}
+          }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="relative min-w-[280px] flex-1 overflow-visible">
@@ -2277,10 +2278,10 @@ export function QuickLoadRoot({
             {t("scheduler.quickload.loading")}
           </div>
         ) : (
-          isMonthMode
-            ? workerMonthRows.length === 0
-            : workerWeekRows.length === 0
-        ) ? (
+            isMonthMode
+              ? workerMonthRows.length === 0
+              : workerWeekRows.length === 0
+          ) ? (
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.noData")}
           </div>
@@ -2334,8 +2335,8 @@ export function QuickLoadRoot({
                       >
                         {autoAssignUndoLoading
                           ? t(
-                            "scheduler.masterData.scheduleGeneration.undoLoading",
-                          )
+                              "scheduler.masterData.scheduleGeneration.undoLoading",
+                            )
                           : t("scheduler.masterData.scheduleGeneration.undo")}
                       </button>
                     ) : null}
@@ -2604,7 +2605,11 @@ export function QuickLoadRoot({
           filteredOutletOptions={filteredQuickCreateOutletOptions}
           allOutletOptions={quickCreateOutletOptions}
           startOptions={QUICK_ADD_TIME_OPTIONS}
-          endOptions={getEndTimeOptionsAfter(quickCreateDraft.startTime)}
+          endOptions={
+            quickCreateDraft.startTime
+              ? getEndTimeOptionsAfter(quickCreateDraft.startTime)
+              : QUICK_ADD_TIME_OPTIONS
+          }
           applyDuration={(durationHours) => {
             const nextEnd = addHoursToTimeOption(
               quickCreateDraft.startTime,
@@ -2648,7 +2653,11 @@ export function QuickLoadRoot({
         workerOptions={quickCreateWorkerOptions}
         outletOptions={quickCreateOutletOptions}
         startOptions={QUICK_ADD_TIME_OPTIONS}
-        endOptions={QUICK_ADD_TIME_OPTIONS}
+        endOptions={
+          bulkEditDraft.updateStartTime && bulkEditDraft.startTime
+            ? getEndTimeOptionsAfter(bulkEditDraft.startTime)
+            : QUICK_ADD_TIME_OPTIONS
+        }
         payRateOptions={payRateOptions}
         remarkOptions={remarkOptions}
         onClose={() => {

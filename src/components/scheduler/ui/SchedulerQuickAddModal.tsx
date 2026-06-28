@@ -472,10 +472,15 @@ export default function SchedulerQuickAddModal(
 
   const isValid = useMemo(() => {
     if (!draft.startTime || !draft.endTime) return false;
-    if (draft.startTime >= draft.endTime) return false;
+
+    if (draft.startTime === draft.endTime) {
+      return false;
+    }
+
     if (selectedCategory.requireOutlet && !draft.locationId.trim()) {
       return false;
     }
+
     return true;
   }, [draft, selectedCategory.requireOutlet]);
 
