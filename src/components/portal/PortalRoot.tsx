@@ -66,6 +66,7 @@ type PortalSearchParams = Record<string, string | string[] | undefined>;
 type Props = {
   initialMode: InitialMode;
   searchParams?: PortalSearchParams;
+  currentTenantId?: string | null;
   currentUserRole?: string | null;
 };
 
@@ -475,6 +476,7 @@ function WorkspaceAccessGate({
 
 function InnerPortalRoot({
   initialMode,
+  currentTenantId = null,
   currentUserRole = null,
   isMiniMode = false,
   isDemoWechat = false,
@@ -554,10 +556,18 @@ function InnerPortalRoot({
   useEffect(() => {
     if (allowedApps.length === 0) return;
 
-    const currentApp = (sp?.get("app") || "").trim();
+    const currentApp = (sp?.get("app") || "").trim() as AppKey | "";
     const nextApp = effectiveApp;
 
     if (!nextApp) return;
+
+    const currentAppIsKnown =
+      currentApp !== "" && currentApp in APP_MODE_SUPPORT;
+
+    const currentAppIsAllowed =
+      currentAppIsKnown && allowedApps.includes(currentApp);
+
+    if (currentAppIsAllowed) return;
     if (currentApp === nextApp) return;
 
     const params = new URLSearchParams(sp?.toString() ?? "");
@@ -624,7 +634,12 @@ function InnerPortalRoot({
           <WorkspaceRoot
             isMiniMode={isMiniMode}
             forcedAppKey={effectiveApp}
-            currentUserRole={currentUserRole}
+            currentTenantId={
+              tenantInfo.tenant === "demo" ? null : currentTenantId
+            }
+            currentUserRole={
+              tenantInfo.tenant === "demo" ? null : currentUserRole
+            }
           />
         </WorkspaceAccessGate>
       ) : (
@@ -637,6 +652,7 @@ function InnerPortalRoot({
 function PortalRootInner({
   initialMode,
   searchParams,
+  currentTenantId = null,
   currentUserRole = null,
 }: Props) {
   const sp = useSearchParams();
@@ -716,7 +732,14 @@ function PortalRootInner({
     });
   }, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
 
-  const effectiveApp = routeState.effectiveApp;
+  const tenantDefaultApp = getDefaultAppForTenant(tenantInfo.tenant);
+
+  const effectiveApp = useMemo(() => {
+    return routeState.effectiveApp &&
+      allowedApps.includes(routeState.effectiveApp)
+      ? routeState.effectiveApp
+      : tenantDefaultApp;
+  }, [routeState.effectiveApp, allowedApps, tenantDefaultApp]);
 
   if (!isTenantResolved) {
     return null;
@@ -725,9 +748,25 @@ function PortalRootInner({
   if (!mounted) {
     return null;
   }
-
+  console.log("[PortalRootInner]", {
+    tenant: tenantInfo.tenant,
+    initialMode,
+    allowedApps,
+    routeApp: routeState.effectiveApp,
+    effectiveApp,
+  });
+  console.log("[PortalRootInner]", {
+    href: window.location.href,
+    appParam: sp?.get("app"),
+    tenant: tenantInfo.tenant,
+    initialMode,
+    allowedApps,
+    routeApp: routeState.effectiveApp,
+    effectiveApp,
+  });
   return (
     <PortalSessionProvider
+      key={`${initialMode}:${effectiveApp ?? "none"}`}
       initialMode={initialMode}
       initialAppKey={effectiveApp}
     >
@@ -749,6 +788,7 @@ function PortalRootInner({
               currentUserRole={currentUserRole}
               isMiniMode={isMiniMode}
               isDemoWechat={isDemoWechat}
+              currentTenantId={currentTenantId}
             />
           </SchedulerMiniShell>
 
@@ -791,6 +831,7 @@ function PortalRootInner({
           searchParams={searchParams}
           currentUserRole={currentUserRole}
           isMiniMode={isMiniMode}
+          currentTenantId={currentTenantId}
         />
       )}
     </PortalSessionProvider>
@@ -800,12 +841,14 @@ function PortalRootInner({
 export default function PortalRoot({
   initialMode,
   searchParams,
+  currentTenantId = null,
   currentUserRole = null,
 }: Props) {
   return (
     <PortalRootInner
       initialMode={initialMode}
       searchParams={searchParams}
+      currentTenantId={currentTenantId}
       currentUserRole={currentUserRole}
     />
   );

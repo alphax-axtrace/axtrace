@@ -175,6 +175,7 @@ export default async function Page({
       <PortalRoot
         initialMode={initialMode}
         searchParams={params}
+        currentTenantId={sessionUser?.tenantId ?? null}
         currentUserRole={sessionUser?.role ?? null}
       />
     </Suspense>
