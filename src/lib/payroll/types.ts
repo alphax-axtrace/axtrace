@@ -56,11 +56,24 @@ export type PayrollPreviewRow = {
   workerName: string;
   payrollPackage: PayrollPackage;
   payType: PayrollPayType;
+
+  scheduledWorkingDays: number;
+
   workedHours: number;
   workedDays: number;
   assignmentCount: number;
+
+  weeklyOffDaysCount: number;
+  noPayLeaveDaysCount: number;
+  annualLeaveDaysCount: number;
+  medicalLeaveDaysCount: number;
+  publicHolidayPaidDaysCount: number;
+  publicHolidayUnpaidDaysCount: number;
+  unknownAttendanceDaysCount: number;
+
   grossPay: PayrollAmount;
   netPay: PayrollAmount;
+
   status: PayrollPreviewStatus;
   warnings: string[];
 };

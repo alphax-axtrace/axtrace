@@ -151,6 +151,19 @@ const payroll = {
       days: "{{count}}天制",
     },
   },
+  attendance: {
+    title: "出勤汇总",
+    scheduled: "已排班",
+    off: "休息",
+    npl: "无薪假",
+    scheduledWorkingDays: "已排班工作天数",
+    weeklyOffDays: "每周休息天数",
+    noPayLeaveDays: "无薪假天数",
+    annualLeaveDays: "年假天数",
+    medicalLeaveDays: "病假天数",
+    publicHolidayPaidDays: "带薪公共假期天数",
+    unknownAttendanceDays: "未知出勤天数",
+  }
 };
 
 export default payroll;

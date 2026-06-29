@@ -151,6 +151,20 @@ const payroll = {
       days: "{{count}} Days",
     },
   },
+  
+  attendance: {
+    title: "Attendance Summary",
+    scheduled: "Scheduled",
+    off: "OFF",
+    npl: "NPL",
+    scheduledWorkingDays: "Scheduled Working Days",
+    weeklyOffDays: "Weekly OFF Days",
+    noPayLeaveDays: "No Pay Leave Days",
+    annualLeaveDays: "Annual Leave Days",
+    medicalLeaveDays: "Medical Leave Days",
+    publicHolidayPaidDays: "Public Holiday Paid Days",
+    unknownAttendanceDays: "Unknown Attendance Days",
+  }
 };
 
 export default payroll;

@@ -151,6 +151,20 @@ const payroll = {
       days: "{{count}} hari",
     },
   },
+
+  attendance: {
+    title: "Ringkasan Kehadiran",
+    scheduled: "Dijadualkan",
+    off: "Cuti",
+    npl: "Cuti Tanpa Gaji",
+    scheduledWorkingDays: "Hari Bekerja Dijadualkan",
+    weeklyOffDays: "Hari Cuti Mingguan",
+    noPayLeaveDays: "Hari Cuti Tanpa Gaji",
+    annualLeaveDays: "Hari Cuti Tahunan",
+    medicalLeaveDays: "Hari Cuti Sakit",
+    publicHolidayPaidDays: "Hari Cuti Umum Bergaji",
+    unknownAttendanceDays: "Hari Kehadiran Tidak Diketahui",
+  }
 };
 
 export default payroll;

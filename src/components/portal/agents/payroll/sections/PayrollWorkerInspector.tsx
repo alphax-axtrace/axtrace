@@ -109,20 +109,56 @@ export default function PayrollWorkerInspector({
             />
             <InfoBlock label={t("payroll.table.payType")} value={row.payType} />
             <InfoBlock
-              label={t("payroll.table.workedHours")}
-              value={String(row.workedHours)}
-            />
-            <InfoBlock
-              label={t("payroll.table.workedDays")}
-              value={String(row.workedDays)}
-            />
-            <InfoBlock
               label={t("payroll.table.grossPay")}
               value={formatPayrollAmount(row.grossPay)}
             />
             <InfoBlock
               label={t("payroll.table.netPay")}
               value={formatPayrollAmount(row.netPay)}
+            />
+          </div>
+        </AxCollapsibleSection>
+
+        <AxCollapsibleSection
+          title={t("payroll.attendance.title")}
+          defaultOpen
+        >
+          <div className="grid gap-2 sm:grid-cols-3">
+            <InfoBlock
+              label={t("payroll.attendance.scheduledWorkingDays")}
+              value={String(row.scheduledWorkingDays)}
+            />
+            <InfoBlock
+              label={t("payroll.table.workedDays")}
+              value={String(row.workedDays)}
+            />
+            <InfoBlock
+              label={t("payroll.table.workedHours")}
+              value={String(row.workedHours)}
+            />
+            <InfoBlock
+              label={t("payroll.attendance.weeklyOffDays")}
+              value={String(row.weeklyOffDaysCount)}
+            />
+            <InfoBlock
+              label={t("payroll.attendance.noPayLeaveDays")}
+              value={String(row.noPayLeaveDaysCount)}
+            />
+            <InfoBlock
+              label={t("payroll.attendance.annualLeaveDays")}
+              value={String(row.annualLeaveDaysCount)}
+            />
+            <InfoBlock
+              label={t("payroll.attendance.medicalLeaveDays")}
+              value={String(row.medicalLeaveDaysCount)}
+            />
+            <InfoBlock
+              label={t("payroll.attendance.publicHolidayPaidDays")}
+              value={String(row.publicHolidayPaidDaysCount)}
+            />
+            <InfoBlock
+              label={t("payroll.attendance.unknownAttendanceDays")}
+              value={String(row.unknownAttendanceDaysCount)}
             />
           </div>
         </AxCollapsibleSection>

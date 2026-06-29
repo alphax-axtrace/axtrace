@@ -96,6 +96,21 @@ export default function PayrollPreviewList({
                         {row.workedDays} {t("payroll.table.workedDays")} ·{" "}
                         {row.workedHours} {t("payroll.table.workedHours")}
                       </div>
+
+                      <div className="mt-1 text-xs text-slate-500">
+                        {t("payroll.attendance.scheduled")}:{" "}
+                        <span className="font-semibold text-slate-700">
+                          {row.scheduledWorkingDays}
+                        </span>{" "}
+                        · {t("payroll.attendance.off")}:{" "}
+                        <span className="font-semibold text-slate-700">
+                          {row.weeklyOffDaysCount}
+                        </span>{" "}
+                        · {t("payroll.attendance.npl")}:{" "}
+                        <span className="font-semibold text-rose-700">
+                          {row.noPayLeaveDaysCount}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="shrink-0 text-left text-[11px] text-slate-500 sm:text-right">

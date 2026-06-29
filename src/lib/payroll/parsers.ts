@@ -155,6 +155,7 @@ export function parsePayrollPreviewRows(value: unknown): PayrollPreviewRow[] {
       readString(item, "payroll_package_code") ||
       readString(item, "payroll_package_id"),
     payType: readString(item, "pay_type"),
+    scheduledWorkingDays: readNumber(item, "scheduled_working_days"),
     workedHours: readNumber(item, "worked_hours"),
     workedDays: readNumber(
       item,
@@ -162,6 +163,22 @@ export function parsePayrollPreviewRows(value: unknown): PayrollPreviewRow[] {
       readNumber(item, "worked_days"),
     ),
     assignmentCount: readNumber(item, "assignment_count"),
+    weeklyOffDaysCount: readNumber(item, "weekly_off_days_count"),
+    noPayLeaveDaysCount: readNumber(item, "no_pay_leave_days_count"),
+    annualLeaveDaysCount: readNumber(item, "annual_leave_days_count"),
+    medicalLeaveDaysCount: readNumber(item, "medical_leave_days_count"),
+    publicHolidayPaidDaysCount: readNumber(
+      item,
+      "public_holiday_paid_days_count",
+    ),
+    publicHolidayUnpaidDaysCount: readNumber(
+      item,
+      "public_holiday_unpaid_days_count",
+    ),
+    unknownAttendanceDaysCount: readNumber(
+      item,
+      "unknown_attendance_days_count",
+    ),
     grossPay: readNumber(item, "gross_pay"),
     netPay: readNumber(item, "net_pay"),
     status: readString(item, "status", "BLOCKED"),

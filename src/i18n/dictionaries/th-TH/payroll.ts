@@ -151,6 +151,20 @@ const payroll = {
       days: "{{count}} วัน",
     },
   },
+
+  attendance: {
+    title: "สรุปการเข้างาน",
+    scheduled: "จัดตารางแล้ว",
+    off: "หยุด",
+    npl: "ลาโดยไม่รับค่าจ้าง",
+    scheduledWorkingDays: "จำนวนวันทำงานที่จัดตาราง",
+    weeklyOffDays: "วันหยุดประจำสัปดาห์",
+    noPayLeaveDays: "วันลาโดยไม่รับค่าจ้าง",
+    annualLeaveDays: "วันลาพักร้อน",
+    medicalLeaveDays: "วันลาป่วย",
+    publicHolidayPaidDays: "วันหยุดนักขัตฤกษ์ที่ได้รับค่าจ้าง",
+    unknownAttendanceDays: "จำนวนวันเข้างานที่ไม่ทราบ",
+  }
 };
 
 export default payroll;

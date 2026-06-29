@@ -151,6 +151,20 @@ const payroll = {
       days: "週{{count}}日勤務",
     },
   },
+
+  attendance: {
+    title: "勤怠サマリー",
+    scheduled: "勤務予定",
+    off: "休み",
+    npl: "無給休暇",
+    scheduledWorkingDays: "予定勤務日数",
+    weeklyOffDays: "週休日数",
+    noPayLeaveDays: "無給休暇日数",
+    annualLeaveDays: "年次有給休暇日数",
+    medicalLeaveDays: "病気休暇日数",
+    publicHolidayPaidDays: "有給祝日日数",
+    unknownAttendanceDays: "不明な勤怠日数",
+  }
 };
 
 export default payroll;
