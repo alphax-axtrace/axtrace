@@ -14,7 +14,13 @@ const finance = {
     allEntities: "すべての事業体",
     allDepartments: "すべての部門",
   },
-
+  create: {
+    title: "新規AP請求書",
+    subtitle: "下書き請求書を作成し、関連書類を添付します。",
+    saveDraft: "下書きを保存",
+    savingDraft: "下書きを保存中...",
+    requiredError: "必須項目をすべて入力してください。",
+  },
   sections: {
     actions: "アクション",
     details: "請求書詳細",
@@ -68,6 +74,8 @@ const finance = {
     lineItems: "明細行",
     description: "説明",
     category: "カテゴリ",
+    department: "部門",
+    amount: "金額",
   },
   actions: {
     submit: "提出",
