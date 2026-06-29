@@ -594,7 +594,7 @@ export default function SchedulerQuickAddModal(
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[92vh] w-full max-w-[880px] flex-col overflow-visible rounded-[26px] border border-slate-200/90 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950"
       >
-        <div className="border-b border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950">
+        <div className="rounded-t-[26px] border-b border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
