@@ -8,7 +8,7 @@ import {
   getTypeLabelKey,
 } from "../selectors";
 import type { SupportTicketCompact } from "../types";
-
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
 type Props = {
   tickets: SupportTicketCompact[];
   selectedTicketRef: string | null;
@@ -75,19 +75,34 @@ export default function SupportTicketList({
               const active = ticket.ticket_ref === selectedTicketRef;
 
               return (
-                <button
+                <div
                   key={ticket.ticket_ref}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectTicket(ticket.ticket_ref)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSelectTicket(ticket.ticket_ref);
+                    }
+                  }}
                   className={[
-                    "block w-full px-4 py-3 text-left transition",
+                    "block w-full cursor-pointer px-4 py-3 text-left transition",
                     active ? "bg-blue-50" : "bg-white hover:bg-slate-50",
                   ].join(" ")}
                 >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-500">
-                        {ticket.ticket_ref}
+                      <div className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+                        <span className="truncate">{ticket.ticket_ref}</span>
+
+                        <span
+                          onClick={(event) => {
+                            event.stopPropagation();
+                          }}
+                        >
+                          <AxCopyButton text={ticket.ticket_ref} size="xs" />
+                        </span>
                       </div>
 
                       <div className="mt-1 line-clamp-2 break-words text-sm font-bold text-slate-900">
@@ -125,7 +140,7 @@ export default function SupportTicketList({
                       />
                     ) : null}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

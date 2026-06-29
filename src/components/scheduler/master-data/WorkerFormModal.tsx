@@ -47,6 +47,8 @@ import type { FixedAssignmentSlot } from "./workerFixedAssignmentTypes";
 import { WorkerFixedAssignmentSection } from "./WorkerFixedAssignmentSection";
 import { getSchedulerTenantConfig } from "./schedulerTenantConfig";
 import { AxTagInput } from "@/components/shared/ui/AxTagInput";
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
+
 export type SchedulerWorkerReliability = "good" | "warning" | "risk";
 
 export type SchedulerWorkerRow = {
@@ -251,11 +253,6 @@ function buildSuggestedWorkerId(form: WorkerFormState): string {
     .map(normalizeWorkerIdSegment)
     .filter(Boolean)
     .join("_");
-}
-
-function formatFieldValue(value: string): string {
-  const normalized = value.trim();
-  return normalized || "—";
 }
 
 const PREFERRED_LOCATION_SUGGESTIONS: string[] = [
@@ -1037,17 +1034,21 @@ export function WorkerFormModal({
                           </span>
                         )}
                       </div>
-                      <input
-                        type="text"
-                        value={form.workerId}
-                        title={form.workerId}
-                        readOnly
-                        disabled
-                        className={inputClassName(true)}
-                        placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.workerId",
-                        )}
-                      />
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={form.workerId}
+                          title={form.workerId}
+                          readOnly
+                          disabled
+                          className={inputClassName(true)}
+                          placeholder={t(
+                            "scheduler.masterData.workers.form.placeholders.workerId",
+                          )}
+                        />
+
+                        <AxCopyButton text={form.workerId} size="sm" />
+                      </div>
                     </label>
                   </FieldShell>
                 </div>

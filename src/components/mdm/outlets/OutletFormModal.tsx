@@ -15,6 +15,7 @@ import type {
   TimeZoneCode,
 } from "./outletMdmTypes";
 import { OutletCoverageRequirementsSection } from "./OutletCoverageRequirementsSection";
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
 
 const inputClassName =
   "h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-blue-950/40";
@@ -33,7 +34,13 @@ function FieldLabel({ children }: { children: ReactNode }) {
   );
 }
 
-function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+function SectionHeader({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
   return (
     <div className="mb-4">
       <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -126,7 +133,7 @@ function TagInput({
     return suggestions
       .filter((suggestion) => {
         const exists = tags.some(
-          (tag) => tag.toLowerCase() === suggestion.toLowerCase()
+          (tag) => tag.toLowerCase() === suggestion.toLowerCase(),
         );
 
         if (exists) return false;
@@ -209,7 +216,11 @@ function TagInput({
                 }
               }
 
-              if (event.key === "Backspace" && !draft.trim() && tags.length > 0) {
+              if (
+                event.key === "Backspace" &&
+                !draft.trim() &&
+                tags.length > 0
+              ) {
                 event.preventDefault();
                 remove(tags[tags.length - 1]);
               }
@@ -251,16 +262,16 @@ export function OutletFormModal({
 
   const [form, setForm] = useState<OutletLocationRecord>(() => initialRecord);
   const [aliasText, setAliasText] = useState(() =>
-    initialRecord.search_aliases.join(", ")
+    initialRecord.search_aliases.join(", "),
   );
   const [requiredSkillsText, setRequiredSkillsText] = useState(() =>
-    (initialRecord.required_skills ?? []).join(", ")
+    (initialRecord.required_skills ?? []).join(", "),
   );
   const [operatingSlotsText, setOperatingSlotsText] = useState(() =>
-    (initialRecord.operating_slots ?? []).join(", ")
+    (initialRecord.operating_slots ?? []).join(", "),
   );
   const [rawRequirementText, setRawRequirementText] = useState(() =>
-    (initialRecord.raw_requirement_notes ?? []).join(", ")
+    (initialRecord.raw_requirement_notes ?? []).join(", "),
   );
   if (!open) return null;
 
@@ -271,7 +282,7 @@ export function OutletFormModal({
 
   const updateField = <K extends keyof OutletLocationRecord>(
     key: K,
-    value: OutletLocationRecord[K]
+    value: OutletLocationRecord[K],
   ) => {
     setForm((current) => ({
       ...current,
@@ -282,58 +293,49 @@ export function OutletFormModal({
   const handleSave = () => {
     const requiredSkills = splitTextInput(requiredSkillsText);
 
-    const normalizedOperatingDays = (
-      form.operating_days ?? []
-    ).map((day) => day.trim().toUpperCase());
+    const normalizedOperatingDays = (form.operating_days ?? []).map((day) =>
+      day.trim().toUpperCase(),
+    );
 
     const nextPayload: OutletLocationRecord = {
       ...form,
 
       entity_type: "LOCATION",
 
-      location_name_raw:
-        form.location_name_raw || form.location_label,
+      location_name_raw: form.location_name_raw || form.location_label,
 
       search_aliases: splitTextInput(aliasText),
 
       required_skills: requiredSkills,
 
-      required_skill:
-        requiredSkills[0] ?? form.required_skill ?? "",
+      required_skill: requiredSkills[0] ?? form.required_skill ?? "",
 
-      operating_slots:
-        splitTextInput(operatingSlotsText),
+      operating_slots: splitTextInput(operatingSlotsText),
 
-      raw_requirement_notes:
-        splitTextInput(rawRequirementText),
+      raw_requirement_notes: splitTextInput(rawRequirementText),
 
       /* =====================================================
          NEW ADDITIVE COVERAGE MODEL
          ===================================================== */
 
       coverage_requirements:
-        form.coverage_requirements &&
-          form.coverage_requirements.length > 0
+        form.coverage_requirements && form.coverage_requirements.length > 0
           ? form.coverage_requirements
-          : form.operating_start_time &&
-            form.operating_end_time
+          : form.operating_start_time && form.operating_end_time
             ? [
-              {
-                coverage_id: [
-                  requiredSkills[0] ?? "GEN",
-                  normalizedOperatingDays.join("_") || "ALL",
-                  form.operating_start_time.replace(":", ""),
-                  form.operating_end_time.replace(":", ""),
-                ].join("_"),
+                {
+                  coverage_id: [
+                    requiredSkills[0] ?? "GEN",
+                    normalizedOperatingDays.join("_") || "ALL",
+                    form.operating_start_time.replace(":", ""),
+                    form.operating_end_time.replace(":", ""),
+                  ].join("_"),
 
-                operating_start_time:
-                  form.operating_start_time,
+                  operating_start_time: form.operating_start_time,
 
-                operating_end_time:
-                  form.operating_end_time,
+                  operating_end_time: form.operating_end_time,
 
-                operating_days:
-                  normalizedOperatingDays as (
+                  operating_days: normalizedOperatingDays as (
                     | "MON"
                     | "TUE"
                     | "WED"
@@ -343,30 +345,24 @@ export function OutletFormModal({
                     | "SUN"
                   )[],
 
-                required_skill:
-                  (requiredSkills[0] ??
+                  required_skill: (requiredSkills[0] ??
                     form.required_skill ??
                     "GEN") as string,
 
-                required_workers:
-                  String(form.required_workers ?? ""),
+                  required_workers: String(form.required_workers ?? ""),
 
-                gender_requirement:
-                  form.gender_requirement ?? "ANY",
+                  gender_requirement: form.gender_requirement ?? "ANY",
 
-                record_status:
-                  form.record_status,
-              },
-            ]
+                  record_status: form.record_status,
+                },
+              ]
             : undefined,
 
-      coverage_updated_at:
-        new Date().toISOString(),
+      coverage_updated_at: new Date().toISOString(),
 
       coverage_updated_by: "mdm_ui",
 
-      updated_at:
-        new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     };
     if (!form.location_label.trim()) {
       console.error("[OutletFormModal/save] Missing outlet name", form);
@@ -379,10 +375,7 @@ export function OutletFormModal({
       window.alert("Please fill in Outlet ID before saving.");
       return;
     }
-    console.log(
-      "[OutletFormModal/save]",
-      JSON.stringify(nextPayload, null, 2)
-    );
+    console.log("[OutletFormModal/save]", JSON.stringify(nextPayload, null, 2));
     onSave(nextPayload);
   };
 
@@ -432,10 +425,14 @@ export function OutletFormModal({
 
             <div className="space-y-4">
               <section className={sectionCardClassName}>
-                <SectionHeader title={t("scheduler.mdm.outlets.sections.basic")} />
+                <SectionHeader
+                  title={t("scheduler.mdm.outlets.sections.basic")}
+                />
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <FieldShell label={t("scheduler.mdm.outlets.basic.outletName")}>
+                  <FieldShell
+                    label={t("scheduler.mdm.outlets.basic.outletName")}
+                  >
                     <input
                       className={inputClassName}
                       value={form.location_label}
@@ -446,14 +443,20 @@ export function OutletFormModal({
                   </FieldShell>
 
                   <FieldShell label={t("scheduler.mdm.outlets.basic.outletId")}>
-                    <input
-                      className={inputClassName}
-                      value={form.location_id}
-                      onChange={(event) =>
-                        updateField("location_id", event.target.value)
-                      }
-                      disabled={mode === "edit"}
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        className={inputClassName}
+                        value={form.location_id}
+                        onChange={(event) =>
+                          updateField("location_id", event.target.value)
+                        }
+                        disabled={mode === "edit"}
+                      />
+
+                      {mode === "edit" ? (
+                        <AxCopyButton text={form.location_id} size="sm" />
+                      ) : null}
+                    </div>
                   </FieldShell>
 
                   <FieldShell label={t("scheduler.mdm.outlets.basic.status")}>
@@ -463,7 +466,7 @@ export function OutletFormModal({
                       onChange={(event) =>
                         updateField(
                           "record_status",
-                          event.target.value as LocationRecordStatus
+                          event.target.value as LocationRecordStatus,
                         )
                       }
                     >
@@ -488,7 +491,9 @@ export function OutletFormModal({
               </section>
 
               <section className={sectionCardClassName}>
-                <SectionHeader title={t("scheduler.mdm.outlets.sections.location")} />
+                <SectionHeader
+                  title={t("scheduler.mdm.outlets.sections.location")}
+                />
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <FieldShell label={t("scheduler.mdm.outlets.basic.country")}>
@@ -496,7 +501,10 @@ export function OutletFormModal({
                       className={inputClassName}
                       value={form.country_code}
                       onChange={(event) =>
-                        updateField("country_code", event.target.value as CountryCode)
+                        updateField(
+                          "country_code",
+                          event.target.value as CountryCode,
+                        )
                       }
                     >
                       {COUNTRY_OPTIONS.map((option) => (
@@ -512,7 +520,10 @@ export function OutletFormModal({
                       className={inputClassName}
                       value={form.time_zone}
                       onChange={(event) =>
-                        updateField("time_zone", event.target.value as TimeZoneCode)
+                        updateField(
+                          "time_zone",
+                          event.target.value as TimeZoneCode,
+                        )
                       }
                     >
                       {TIMEZONE_OPTIONS.map((option) => (
@@ -523,16 +534,24 @@ export function OutletFormModal({
                     </select>
                   </FieldShell>
                   <div className="md:col-span-2">
-                    <FieldShell label={t("scheduler.mdm.outlets.basic.address")}>
+                    <FieldShell
+                      label={t("scheduler.mdm.outlets.basic.address")}
+                    >
                       <textarea
                         className={`${textareaClassName} min-h-24`}
                         value={form.address ?? ""}
-                        onChange={(event) => updateField("address", event.target.value)}
-                        placeholder={t("scheduler.mdm.outlets.placeholders.address")}
+                        onChange={(event) =>
+                          updateField("address", event.target.value)
+                        }
+                        placeholder={t(
+                          "scheduler.mdm.outlets.placeholders.address",
+                        )}
                       />
                     </FieldShell>
                   </div>
-                  <FieldShell label={t("scheduler.mdm.outlets.basic.postalCode")}>
+                  <FieldShell
+                    label={t("scheduler.mdm.outlets.basic.postalCode")}
+                  >
                     <input
                       className={inputClassName}
                       value={form.postal_district_code ?? ""}
@@ -542,7 +561,9 @@ export function OutletFormModal({
                     />
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.basic.postalLabel")}>
+                  <FieldShell
+                    label={t("scheduler.mdm.outlets.basic.postalLabel")}
+                  >
                     <input
                       className={inputClassName}
                       value={form.postal_district_label ?? ""}
@@ -554,15 +575,23 @@ export function OutletFormModal({
                 </div>
               </section>
               <section className={sectionCardClassName}>
-                <SectionHeader title={t("scheduler.mdm.outlets.sections.alias")} />
+                <SectionHeader
+                  title={t("scheduler.mdm.outlets.sections.alias")}
+                />
 
-                <FieldShell label={t("scheduler.mdm.outlets.basic.searchAliases")}>
+                <FieldShell
+                  label={t("scheduler.mdm.outlets.basic.searchAliases")}
+                >
                   <TagInput
                     value={aliasText}
                     onChange={setAliasText}
-                    placeholder={t("scheduler.mdm.outlets.placeholders.searchAliases")}
+                    placeholder={t(
+                      "scheduler.mdm.outlets.placeholders.searchAliases",
+                    )}
                     suggestions={Array.from(
-                      new Set([form.location_label, form.location_id].filter(Boolean))
+                      new Set(
+                        [form.location_label, form.location_id].filter(Boolean),
+                      ),
                     )}
                     tone="blue"
                   />
