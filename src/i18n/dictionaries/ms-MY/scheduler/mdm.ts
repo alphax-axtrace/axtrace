@@ -68,6 +68,8 @@ const mdm = {
       end: "Tamat",
       days: "Hari",
       skill: "Kemahiran",
+      serviceStartDate: "Tarikh Mula Perkhidmatan",
+      serviceEndDate: "Tarikh Tamat Perkhidmatan",
     },
     placeholders: {
       address: "Contoh: 19 Purvis St, Singapore 188598",

@@ -19,6 +19,9 @@ type GatewayLocation = Partial<OutletLocationRecord> & {
   timeZone?: string;
   status?: string;
 
+  serviceStartDate?: string;
+  serviceEndDate?: string;
+
   operatingDays?: string | string[];
   operatingStartTime?: string;
   operatingEndTime?: string;
@@ -67,9 +70,9 @@ function resolveGatewayBase(): string {
   return trimTrailingSlash(
     asString(
       process.env.AXTRACE_API_BASE ||
-        process.env.AUTH_GATEWAY_BASE_URL ||
-        process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
+      process.env.AUTH_GATEWAY_BASE_URL ||
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+      process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
     ),
   );
 }
@@ -198,6 +201,12 @@ function normalizeLocation(
     record_status: isRecordStatus(recordStatusRaw) ? recordStatusRaw : "ACTIVE",
     country_code: isCountryCode(countryCodeRaw) ? countryCodeRaw : "SG",
     time_zone: isTimeZoneCode(timeZoneRaw) ? timeZoneRaw : "Asia/Singapore",
+
+    service_start_date:
+      asString(item.service_start_date) || asString(item.serviceStartDate),
+
+    service_end_date:
+      asString(item.service_end_date) || asString(item.serviceEndDate),
 
     postal_district_code:
       asString(item.postal_district_code) || asString(item.postalDistrictCode),

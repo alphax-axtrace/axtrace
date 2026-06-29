@@ -76,6 +76,9 @@ const mdm = {
       end: "End",
       days: "Days",
       skill: "Skill",
+      serviceStartDate: "Service Start Date",
+      serviceEndDate: "Service End Date",
+
     },
     placeholders: {
       address: "Example: 19 Purvis St, Singapore 188598",

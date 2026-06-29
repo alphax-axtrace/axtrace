@@ -65,6 +65,8 @@ const mdm = {
       end: "结束",
       days: "天数",
       skill: "技能",
+      serviceStartDate: "服务开始日期",
+      serviceEndDate: "服务结束日期",
     },
     placeholders: {
       address: "例如：19 Purvis St, Singapore 188598",

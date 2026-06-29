@@ -323,39 +323,39 @@ export function OutletFormModal({
           ? form.coverage_requirements
           : form.operating_start_time && form.operating_end_time
             ? [
-                {
-                  coverage_id: [
-                    requiredSkills[0] ?? "GEN",
-                    normalizedOperatingDays.join("_") || "ALL",
-                    form.operating_start_time.replace(":", ""),
-                    form.operating_end_time.replace(":", ""),
-                  ].join("_"),
+              {
+                coverage_id: [
+                  requiredSkills[0] ?? "GEN",
+                  normalizedOperatingDays.join("_") || "ALL",
+                  form.operating_start_time.replace(":", ""),
+                  form.operating_end_time.replace(":", ""),
+                ].join("_"),
 
-                  operating_start_time: form.operating_start_time,
+                operating_start_time: form.operating_start_time,
 
-                  operating_end_time: form.operating_end_time,
+                operating_end_time: form.operating_end_time,
 
-                  operating_days: normalizedOperatingDays as (
-                    | "MON"
-                    | "TUE"
-                    | "WED"
-                    | "THU"
-                    | "FRI"
-                    | "SAT"
-                    | "SUN"
-                  )[],
+                operating_days: normalizedOperatingDays as (
+                  | "MON"
+                  | "TUE"
+                  | "WED"
+                  | "THU"
+                  | "FRI"
+                  | "SAT"
+                  | "SUN"
+                )[],
 
-                  required_skill: (requiredSkills[0] ??
-                    form.required_skill ??
-                    "GEN") as string,
+                required_skill: (requiredSkills[0] ??
+                  form.required_skill ??
+                  "GEN") as string,
 
-                  required_workers: String(form.required_workers ?? ""),
+                required_workers: String(form.required_workers ?? ""),
 
-                  gender_requirement: form.gender_requirement ?? "ANY",
+                gender_requirement: form.gender_requirement ?? "ANY",
 
-                  record_status: form.record_status,
-                },
-              ]
+                record_status: form.record_status,
+              },
+            ]
             : undefined,
 
       coverage_updated_at: new Date().toISOString(),
@@ -429,7 +429,7 @@ export function OutletFormModal({
                   title={t("scheduler.mdm.outlets.sections.basic")}
                 />
 
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-3">
                   <FieldShell
                     label={t("scheduler.mdm.outlets.basic.outletName")}
                   >
@@ -459,6 +459,16 @@ export function OutletFormModal({
                     </div>
                   </FieldShell>
 
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.rawName")}>
+                    <input
+                      className={inputClassName}
+                      value={form.location_name_raw ?? ""}
+                      onChange={(event) =>
+                        updateField("location_name_raw", event.target.value)
+                      }
+                    />
+                  </FieldShell>
+
                   <FieldShell label={t("scheduler.mdm.outlets.basic.status")}>
                     <select
                       className={inputClassName}
@@ -478,13 +488,25 @@ export function OutletFormModal({
                     </select>
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.basic.rawName")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.serviceStartDate")}>
                     <input
-                      className={inputClassName}
-                      value={form.location_name_raw ?? ""}
+                      type="date"
+                      value={form.service_start_date ?? ""}
                       onChange={(event) =>
-                        updateField("location_name_raw", event.target.value)
+                        updateField("service_start_date", event.target.value)
                       }
+                      className={inputClassName}
+                    />
+                  </FieldShell>
+
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.serviceEndDate")}>
+                    <input
+                      type="date"
+                      value={form.service_end_date ?? ""}
+                      onChange={(event) =>
+                        updateField("service_end_date", event.target.value)
+                      }
+                      className={inputClassName}
                     />
                   </FieldShell>
                 </div>

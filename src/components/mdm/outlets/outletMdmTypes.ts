@@ -82,6 +82,9 @@ export type OutletLocationRecord = {
   record_status: LocationRecordStatus;
   country_code: CountryCode;
   time_zone: TimeZoneCode;
+  
+  service_start_date?: string;
+  service_end_date?: string;
 
   /* =========================================================
      EXISTING MVP FIELDS - KEEP FOR BACKWARD COMPATIBILITY

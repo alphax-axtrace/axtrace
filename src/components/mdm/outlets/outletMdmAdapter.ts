@@ -149,6 +149,9 @@ export function normalizeOutletRecord(
 
     time_zone: isTimeZoneCode(timeZone) ? timeZone : "Asia/Singapore",
 
+    service_start_date: outlet?.service_start_date ?? "",
+    service_end_date: outlet?.service_end_date ?? "",
+
     address: outlet?.address ?? "",
 
     operating_days: normalizeStringArray(outlet?.operating_days),
