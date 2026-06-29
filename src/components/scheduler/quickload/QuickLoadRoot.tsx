@@ -1909,23 +1909,61 @@ export function QuickLoadRoot({
     return quickLoadState.outlets.map((outlet) => ({
       id: outlet.id,
       name: outlet.name,
+
+      service_start_date: outlet.service_start_date,
+      service_end_date: outlet.service_end_date,
     }));
   }, [quickLoadState.outlets]);
+
+  const quickCreateTargetDate = quickCreateTarget?.date ?? "";
+
+  function isOutletServiceActive(
+    outlet: {
+      service_start_date?: string;
+      service_end_date?: string;
+    },
+    targetDate: string,
+  ): boolean {
+    const start = outlet.service_start_date?.trim();
+    const end = outlet.service_end_date?.trim();
+
+    if (!start && !end) {
+      return true;
+    }
+
+    if (start && targetDate < start) {
+      return false;
+    }
+
+    if (end && targetDate > end) {
+      return false;
+    }
+
+    return true;
+  }
 
   const filteredQuickCreateOutletOptions = useMemo(() => {
     const keyword = quickCreateOutletQuery.trim().toLowerCase();
 
+    const serviceFiltered = quickCreateOutletOptions.filter((outlet) =>
+      isOutletServiceActive(outlet, quickCreateTargetDate),
+    );
+
     if (!keyword) {
-      return quickCreateOutletOptions;
+      return serviceFiltered;
     }
 
-    return quickCreateOutletOptions.filter((outlet) => {
+    return serviceFiltered.filter((outlet) => {
       return (
         outlet.name.toLowerCase().includes(keyword) ||
         outlet.id.toLowerCase().includes(keyword)
       );
     });
-  }, [quickCreateOutletOptions, quickCreateOutletQuery]);
+  }, [
+    quickCreateOutletOptions,
+    quickCreateOutletQuery,
+    quickCreateTargetDate,
+  ]);
 
   const resolveQuickCreateOutletName = useCallback(
     (outletId: string): string => {

@@ -116,6 +116,9 @@ export type QuickAddFieldErrors = {
 export type SchedulerQuickAddOutletOption = {
   id: string;
   name: string;
+
+  service_start_date?: string;
+  service_end_date?: string;
 };
 
 export type SchedulerQuickAddWorkerOption = {
@@ -1215,9 +1218,9 @@ export default function SchedulerQuickAddModal(
                   style={
                     remarksPreviewColor
                       ? {
-                          borderColor: remarksPreviewColor,
-                          boxShadow: `0 0 0 2px ${remarksPreviewColor}`,
-                        }
+                        borderColor: remarksPreviewColor,
+                        boxShadow: `0 0 0 2px ${remarksPreviewColor}`,
+                      }
                       : undefined
                   }
                 >

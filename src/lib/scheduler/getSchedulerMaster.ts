@@ -70,6 +70,12 @@ type MasterRestaurant = {
   location: string;
   priority: string;
   active: boolean;
+
+  // ADDITIVE
+  service_start_date?: string;
+  service_end_date?: string;
+  serviceStartDate?: string;
+  serviceEndDate?: string;
 };
 
 type MasterWorker = {
@@ -130,8 +136,13 @@ type GatewayLocation = {
   countryCode?: string;
   timeZone?: string;
   status?: string;
-};
 
+  // ADDITIVE
+  serviceStartDate?: string;
+  serviceEndDate?: string;
+  service_start_date?: string;
+  service_end_date?: string;
+};
 type GatewayWorker = {
   workerId?: string;
   worker_id?: string;
@@ -327,9 +338,9 @@ function resolveGatewayBaseFromRequest(req: Request): string {
   const envOverride = trimTrailingSlash(
     asString(
       process.env.AXTRACE_API_BASE ||
-        process.env.AUTH_GATEWAY_BASE_URL ||
-        process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
+      process.env.AUTH_GATEWAY_BASE_URL ||
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+      process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
     ),
   );
 
@@ -537,7 +548,7 @@ function collectWorkerSkillsMap(
 
 function buildRestaurants(locations: GatewayLocation[]): MasterRestaurant[] {
   return locations
-    .map((item) => {
+    .map((item): MasterRestaurant | null => {
       const restaurantId = asString(item.locationId);
 
       if (!restaurantId) {
@@ -552,9 +563,27 @@ function buildRestaurants(locations: GatewayLocation[]): MasterRestaurant[] {
         location: asString(item.countryCode) || asString(item.timeZone),
         priority: status,
         active: !status || status.toUpperCase() === "ACTIVE",
+
+        // ADDITIVE
+        service_start_date:
+          asString(item.service_start_date) ||
+          asString(item.serviceStartDate),
+
+        service_end_date:
+          asString(item.service_end_date) ||
+          asString(item.serviceEndDate),
+
+        // Backward compatibility
+        serviceStartDate:
+          asString(item.serviceStartDate) ||
+          asString(item.service_start_date),
+
+        serviceEndDate:
+          asString(item.serviceEndDate) ||
+          asString(item.service_end_date),
       };
     })
-    .filter((value): value is MasterRestaurant => Boolean(value));
+    .filter((value): value is MasterRestaurant => value !== null);
 }
 
 function buildWorkers(
@@ -863,6 +892,10 @@ function buildDemoMasterPayload(): MasterPayload {
       location: "Singapore",
       priority: "ACTIVE",
       active: true,
+      service_start_date: "",
+      service_end_date: "",
+      serviceStartDate: "",
+      serviceEndDate: "",
     },
     {
       restaurant_id: "r002",
@@ -870,6 +903,10 @@ function buildDemoMasterPayload(): MasterPayload {
       location: "Singapore",
       priority: "ACTIVE",
       active: true,
+      service_start_date: "",
+      service_end_date: "",
+      serviceStartDate: "",
+      serviceEndDate: "",
     },
     {
       restaurant_id: "r003",
@@ -877,6 +914,10 @@ function buildDemoMasterPayload(): MasterPayload {
       location: "Singapore",
       priority: "ACTIVE",
       active: true,
+      service_start_date: "",
+      service_end_date: "",
+      serviceStartDate: "",
+      serviceEndDate: "",
     },
   ];
 
@@ -953,35 +994,35 @@ async function fetchGatewayMaster(
     path: string;
     params: URLSearchParams;
   }> = [
-    {
-      path: "/scheduler/master",
-      params: new URLSearchParams({
-        tenant_id: tenantId,
-        ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
-      }),
-    },
-    {
-      path: "/scheduler/master",
-      params: new URLSearchParams({
-        tenant: tenantId,
-        ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
-      }),
-    },
-    {
-      path: "/master",
-      params: new URLSearchParams({
-        tenant_id: tenantId,
-        ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
-      }),
-    },
-    {
-      path: "/master",
-      params: new URLSearchParams({
-        tenant: tenantId,
-        ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
-      }),
-    },
-  ];
+      {
+        path: "/scheduler/master",
+        params: new URLSearchParams({
+          tenant_id: tenantId,
+          ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
+        }),
+      },
+      {
+        path: "/scheduler/master",
+        params: new URLSearchParams({
+          tenant: tenantId,
+          ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
+        }),
+      },
+      {
+        path: "/master",
+        params: new URLSearchParams({
+          tenant_id: tenantId,
+          ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
+        }),
+      },
+      {
+        path: "/master",
+        params: new URLSearchParams({
+          tenant: tenantId,
+          ...(scheduleDate ? { schedule_date: scheduleDate } : {}),
+        }),
+      },
+    ];
 
   let lastStatus = 500;
   let lastData: GatewayMasterResponse | null = null;

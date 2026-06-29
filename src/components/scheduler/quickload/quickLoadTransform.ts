@@ -66,6 +66,9 @@ type RawOutlet = {
   id?: string;
   name?: string;
   zone?: string;
+
+  service_start_date?: string;
+  service_end_date?: string;
 };
 
 type RawSlot = Record<string, unknown> & {
@@ -426,6 +429,9 @@ function normalizeOutlets(rawOutlets: RawOutlet[]): QuickLoadOutlet[] {
         name,
         shortCode: buildOutletShortCode(name, id),
         zone: text(outlet.zone),
+
+        service_start_date: text(outlet.service_start_date),
+        service_end_date: text(outlet.service_end_date),
       };
     })
     .filter((outlet) => outlet.id);
@@ -492,11 +498,11 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
         workerCode: text(worker.worker_code) || text(worker.workerCode),
         employmentType: normalizeEmploymentDisplay(
           text(worker.employment_type) ||
-            text(worker.employmentType) ||
-            text(worker.worker_type) ||
-            text(worker.workerType) ||
-            text(worker.type) ||
-            derivedDetails.employmentType,
+          text(worker.employmentType) ||
+          text(worker.worker_type) ||
+          text(worker.workerType) ||
+          text(worker.type) ||
+          derivedDetails.employmentType,
         ),
         assignmentMode:
           text(worker.assignment_mode) || text(worker.assignmentMode),
@@ -661,8 +667,8 @@ function normalizeShifts(
       const payRateRaw = slot.pay_rate;
       const payRate =
         payRateRaw === undefined ||
-        payRateRaw === null ||
-        String(payRateRaw).trim() === ""
+          payRateRaw === null ||
+          String(payRateRaw).trim() === ""
           ? undefined
           : Number(payRateRaw);
 

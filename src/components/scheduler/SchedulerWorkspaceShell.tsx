@@ -125,12 +125,15 @@ import { SchedulerMasterDataShell } from "./master-data/SchedulerMasterDataShell
 
 type MasterRestaurant = {
   restaurant_id: string;
-  name: string;
-  location: string;
-  priority: string;
-  active: boolean;
-};
+  name?: string;
+  location?: string;
 
+  // ADDITIVE
+  service_start_date?: string;
+  service_end_date?: string;
+  serviceStartDate?: string;
+  serviceEndDate?: string;
+};
 type MasterWorker = {
   worker_id: string;
   name: string;
@@ -456,12 +459,21 @@ export default function SchedulerWorkspaceShell() {
                 w.preferredLanguage || w.preferred_language || undefined,
               availability: [],
             })),
+
             outlets: (masterJson.payload?.restaurants || []).map((r) => ({
               id: r.restaurant_id,
               name: r.name || r.restaurant_id,
               address: "",
               postal: "",
               zone: r.location || "",
+
+              // ADDITIVE
+              service_start_date: r.service_start_date ?? "",
+              service_end_date: r.service_end_date ?? "",
+
+              // Backward compatibility
+              serviceStartDate: r.serviceStartDate ?? r.service_start_date ?? "",
+              serviceEndDate: r.serviceEndDate ?? r.service_end_date ?? "",
             })),
           },
         };
@@ -589,7 +601,7 @@ export default function SchedulerWorkspaceShell() {
               onRerun={onReload}
               // onRefresh={onReload}
               onOpenMasterData={handleOpenMasterData}
-              // refreshLoading={runLoading}
+            // refreshLoading={runLoading}
             />
           )}
         </div>

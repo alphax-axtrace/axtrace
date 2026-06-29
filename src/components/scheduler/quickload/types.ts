@@ -34,6 +34,13 @@ export type QuickLoadOutlet = {
   name: string;
   shortCode: string;
   zone?: string;
+
+  service_start_date?: string;
+  service_end_date?: string;
+
+  // Backward / gateway compatibility
+  serviceStartDate?: string;
+  serviceEndDate?: string;
 };
 
 export type QuickLoadShiftStatus = "ASSIGNED" | "UNASSIGNED" | string;
