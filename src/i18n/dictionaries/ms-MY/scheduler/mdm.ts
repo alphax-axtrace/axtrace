@@ -95,7 +95,21 @@ const mdm = {
       cn: "Asia/Shanghai",
     },
   },
-
+  filters: {
+    all: "Semua",
+    active: "Aktif",
+    inactive: "Tidak aktif",
+    clearFilters: "Kosongkan Penapis",
+    collapse: "Tutup penapis",
+    expand: "Buka penapis",
+    indexed: "diindeks",
+    loading: "Sedang memuatkan...",
+    noMatchingRecords: "Tiada rekod sepadan",
+    noMatchingDescription: "Cuba tukar kata kunci carian anda.",
+    showing: "Memaparkan",
+    filteredView: "Paparan ditapis",
+    allRecords: "Semua rekod",
+  },
   status: {
     active: "Aktif",
     inactive: "Tidak Aktif",

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ApInvoiceCompact } from "@/lib/finance/types";
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
 
 import {
   formatFinanceAmount,
@@ -32,13 +33,7 @@ function translateOrRaw(
   return translated;
 }
 
-function Chip({
-  label,
-  className,
-}: {
-  label: string;
-  className: string;
-}) {
+function Chip({ label, className }: { label: string; className: string }) {
   return (
     <span
       className={[
@@ -62,9 +57,7 @@ export default function FinanceEntityList({
     <div className="flex min-h-0 flex-col rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-hidden">
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
         <div>
-          <div className="text-sm font-bold">
-            {t("finance.invoices")}
-          </div>
+          <div className="text-sm font-bold">{t("finance.invoices")}</div>
 
           <div className="text-xs text-slate-500">
             {invoices.length} {t("common.total")}
@@ -84,8 +77,7 @@ export default function FinanceEntityList({
         ) : (
           <div className="divide-y divide-slate-100 pb-6">
             {invoices.map((invoice) => {
-              const active =
-                invoice.invoice_id === selectedInvoiceId;
+              const active = invoice.invoice_id === selectedInvoiceId;
 
               const statusLabel = translateOrRaw(
                 getFinanceStatusLabelKey(invoice.status),
@@ -94,29 +86,38 @@ export default function FinanceEntityList({
               );
 
               return (
-                <button
+                <div
                   key={invoice.invoice_id}
-                  type="button"
-                  onClick={() =>
-                    onSelectInvoice(invoice.invoice_id)
-                  }
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectInvoice(invoice.invoice_id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSelectInvoice(invoice.invoice_id);
+                    }
+                  }}
                   className={[
-                    "block w-full px-4 py-3 text-left transition",
-                    active
-                      ? "bg-blue-50"
-                      : "bg-white hover:bg-slate-50",
+                    "block w-full cursor-pointer px-4 py-3 text-left transition",
+                    active ? "bg-blue-50" : "bg-white hover:bg-slate-50",
                   ].join(" ")}
                 >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-500">
-                        {invoice.invoice_ref}
+                      <div className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+                        <span className="truncate">{invoice.invoice_ref}</span>
+
+                        <span
+                          onClick={(event) => {
+                            event.stopPropagation();
+                          }}
+                        >
+                          <AxCopyButton text={invoice.invoice_ref} size="xs" />
+                        </span>
                       </div>
 
                       <div className="mt-1 line-clamp-2 break-words text-sm font-bold text-slate-900">
-                        {invoice.vendor_name ||
-                          invoice.payee ||
-                          "-"}
+                        {invoice.vendor_name || invoice.payee || "-"}
                       </div>
 
                       <div className="mt-1 line-clamp-2 break-words text-xs text-slate-500 sm:truncate">
@@ -142,16 +143,12 @@ export default function FinanceEntityList({
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Chip
                       label={statusLabel}
-                      className={getFinanceStatusClass(
-                        invoice.status,
-                      )}
+                      className={getFinanceStatusClass(invoice.status)}
                     />
 
                     {invoice.current_stage ? (
                       <Chip
-                        label={formatFinanceRaw(
-                          invoice.current_stage,
-                        )}
+                        label={formatFinanceRaw(invoice.current_stage)}
                         className="bg-slate-50 text-slate-700 ring-slate-100"
                       />
                     ) : null}
@@ -163,7 +160,7 @@ export default function FinanceEntityList({
                       />
                     ) : null}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
