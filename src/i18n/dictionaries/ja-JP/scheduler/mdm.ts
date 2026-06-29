@@ -91,7 +91,21 @@ const mdm = {
       cn: "Asia/Shanghai",
     },
   },
-
+  filters: {
+    all: "すべて",
+    active: "有効",
+    inactive: "無効",
+    clearFilters: "フィルターをクリア",
+    collapse: "フィルターを折りたたむ",
+    expand: "フィルターを展開",
+    indexed: "件登録済み",
+    loading: "読み込み中...",
+    noMatchingRecords: "一致するレコードがありません",
+    noMatchingDescription: "検索キーワードを変更してください。",
+    showing: "表示中",
+    filteredView: "フィルター表示",
+    allRecords: "すべてのレコード",
+  },
   status: {
     active: "有効",
     inactive: "無効",

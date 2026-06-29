@@ -27,6 +27,7 @@ import type { WorkerMasterActionConfig } from "@/components/scheduler/workspace/
 import { getSchedulerTenantConfig } from "./schedulerTenantConfig";
 import { AxTagInput } from "@/components/shared/ui/AxTagInput";
 import { useI18n } from "@/i18n/LanguageProvider";
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
 
 type OutletOption = {
   id: string;
@@ -560,8 +561,21 @@ export function WorkerMdmDesktopTable({
                         {format(w.workerName) || "-"}
                       </div>
 
-                      <div className="mt-0.5 max-w-[180px] truncate text-[11px] text-slate-500">
-                        {w.workerId}
+                      <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                        <span
+                          className="max-w-[180px] truncate"
+                          title={w.workerId}
+                        >
+                          {w.workerId}
+                        </span>
+
+                        <span
+                          onClick={(event) => {
+                            event.stopPropagation();
+                          }}
+                        >
+                          <AxCopyButton text={w.workerId} size="xs" />
+                        </span>
                       </div>
 
                       {isEditing(w.workerId, "phone") ? (

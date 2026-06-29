@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import CruDocumentPreviewDrawer from "@/components/shared/cruDocuments/CruDocumentPreviewDrawer";
 import AxStatusFlow from "@/components/shared/ui/AxStatusFlow";
-
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
 import {
   getPriorityClass,
   getPriorityLabelKey,
@@ -343,8 +343,10 @@ export default function SupportTicketInspector({
   return (
     <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-y-auto">
       <div className="border-b border-slate-100 p-4">
-        <div className="text-xs font-semibold text-slate-500">
-          {ticket.ticket_ref}
+        <div className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+          <span className="truncate">{ticket.ticket_ref}</span>
+
+          <AxCopyButton text={ticket.ticket_ref} size="xs" />
         </div>
 
         <div className="mt-1 text-lg font-bold text-slate-950">

@@ -91,7 +91,21 @@ const mdm = {
       cn: "Asia/Shanghai",
     },
   },
-
+  filters: {
+    all: "全部",
+    active: "启用",
+    inactive: "停用",
+    clearFilters: "清除筛选",
+    collapse: "收起筛选",
+    expand: "展开筛选",
+    indexed: "已索引",
+    loading: "加载中...",
+    noMatchingRecords: "没有匹配记录",
+    noMatchingDescription: "请尝试更换搜索关键词。",
+    showing: "显示",
+    filteredView: "筛选视图",
+    allRecords: "全部记录",
+  },
   status: {
     active: "启用",
     inactive: "停用",

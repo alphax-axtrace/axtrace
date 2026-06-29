@@ -92,7 +92,21 @@ const mdm = {
       cn: "Asia/Shanghai",
     },
   },
-
+  filters: {
+    all: "ทั้งหมด",
+    active: "ใช้งาน",
+    inactive: "ไม่ใช้งาน",
+    clearFilters: "ล้างตัวกรอง",
+    collapse: "ย่อตัวกรอง",
+    expand: "ขยายตัวกรอง",
+    indexed: "รายการที่จัดทำดัชนี",
+    loading: "กำลังโหลด...",
+    noMatchingRecords: "ไม่พบรายการที่ตรงกัน",
+    noMatchingDescription: "ลองเปลี่ยนคำค้นหา",
+    showing: "กำลังแสดง",
+    filteredView: "มุมมองที่กรองแล้ว",
+    allRecords: "รายการทั้งหมด",
+  },
   status: {
     active: "ใช้งาน",
     inactive: "ไม่ใช้งาน",

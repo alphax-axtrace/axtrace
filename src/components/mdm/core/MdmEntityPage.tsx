@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Ban, Pencil, RotateCcw } from "lucide-react";
+import { Ban, ChevronDown, Pencil, RotateCcw } from "lucide-react";
+import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
+import AxCopyButton from "@/components/shared/ui/AxCopyButton";
+import { useI18n } from "@/i18n/LanguageProvider";
 import type { MdmEntityConfig, MdmRecordStatus } from "./types";
 
 type MdmEntityPageProps<T> = {
   config: MdmEntityConfig<T>;
 };
-
+type MdmStatusFilter = "all" | "ACTIVE" | "INACTIVE";
 function isActiveStatus(status?: string): boolean {
   return status === "ACTIVE" || status === "active";
 }
@@ -42,14 +45,16 @@ function getCellText(value?: string | string[]): string {
   return value.trim().length > 0 ? value : "—";
 }
 
-function normalizeToArray(value?: string | string[]): string[] {
-  if (!value) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
 export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
+  const { t } = useI18n();
+
   const [items, setItems] = useState<T[]>([]);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<MdmStatusFilter>("all");
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth >= 1024;
+  });
   const [selectedItem, setSelectedItem] = useState<T | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -81,7 +86,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
       } catch (error) {
         if (isMounted) {
           setErrorMessage(
-            error instanceof Error ? error.message : "Failed to load records"
+            error instanceof Error ? error.message : "Failed to load records",
           );
         }
       } finally {
@@ -101,12 +106,20 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
 
-    if (!q) return items;
+    return items.filter((item) => {
+      const listItem = config.toListItem(item);
 
-    return items.filter((item) =>
-      config.getSearchText(item).toLowerCase().includes(q)
-    );
-  }, [items, search, config]);
+      if (q && !config.getSearchText(item).toLowerCase().includes(q)) {
+        return false;
+      }
+
+      if (statusFilter !== "all" && listItem.status !== statusFilter) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [items, search, statusFilter, config]);
 
   const activeCount = useMemo(() => {
     return items.filter((item) => {
@@ -116,6 +129,15 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
   }, [items, config]);
 
   const inactiveCount = Math.max(0, items.length - activeCount);
+  const hasActiveFilters = search.trim().length > 0 || statusFilter !== "all";
+
+  const activeFilterCount =
+    (search.trim().length > 0 ? 1 : 0) + (statusFilter !== "all" ? 1 : 0);
+
+  function clearAllFilters(): void {
+    setSearch("");
+    setStatusFilter("all");
+  }
   const activeRatio = items.length > 0 ? activeCount / items.length : 0;
 
   function openCreateModal() {
@@ -145,7 +167,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
       await refreshItems();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Failed to update status"
+        error instanceof Error ? error.message : "Failed to update status",
       );
     } finally {
       setUpdatingItemId(null);
@@ -182,7 +204,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
               <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-3 py-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-950/80">
                 <div className="flex flex-col items-start px-1 leading-tight">
                   <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-                    Active
+                    {t("scheduler.mdm.filters.active")}
                   </span>
                   <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                     {activeCount}
@@ -193,7 +215,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
 
                 <div className="flex flex-col items-start px-1 leading-tight">
                   <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-                    Inactive
+                    {t("scheduler.mdm.filters.inactive")}
                   </span>
                   <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                     {inactiveCount}
@@ -207,31 +229,139 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
         <div className="sticky top-2 z-20 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
           <div className="p-3">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-              <input
-                type="text"
+              <SchedulerSearchBar
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={setSearch}
+                onReset={() => setSearch("")}
                 placeholder={config.searchPlaceholder}
-                className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                wrapperClassName="min-w-0 flex-1"
+                inputClassName="h-10 rounded-xl border-slate-200 bg-white text-slate-900 focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
               />
+
+              <select
+                value={statusFilter}
+                onChange={(event) =>
+                  setStatusFilter(event.target.value as MdmStatusFilter)
+                }
+                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="all">{t("scheduler.mdm.filters.all")}</option>
+                <option value="ACTIVE">
+                  {t("scheduler.mdm.filters.active")}
+                </option>
+                <option value="INACTIVE">
+                  {t("scheduler.mdm.filters.inactive")}
+                </option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setIsToolbarExpanded((current) => !current)}
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                title={
+                  isToolbarExpanded
+                    ? t("scheduler.mdm.filters.collapse")
+                    : t("scheduler.mdm.filters.expand")
+                }
+              >
+                <ChevronDown
+                  className={[
+                    "h-4 w-4 transition-transform duration-200",
+                    isToolbarExpanded ? "rotate-180" : "",
+                  ].join(" ")}
+                />
+
+                {activeFilterCount > 0 ? (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-blue-500 px-1 text-[10px] font-semibold text-white">
+                    {activeFilterCount}
+                  </span>
+                ) : null}
+              </button>
 
               <div className="flex items-center gap-2">
                 <div className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-                  {items.length} indexed
+                  {items.length} {t("scheduler.mdm.filters.indexed")}
                 </div>
+              </div>
+            </div>
+          </div>
+          {isToolbarExpanded ? (
+            <div className="border-t border-slate-100 px-3 pb-3 dark:border-slate-800">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className={[
+                    "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                    !hasActiveFilters
+                      ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
+                  ].join(" ")}
+                >
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] text-white">
+                    A
+                  </span>
+                  {t("scheduler.mdm.filters.all")}
+                  <span className="text-[10px] font-semibold">
+                    {items.length}
+                  </span>
+                </button>
 
-                {search.trim() ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter((current) =>
+                      current === "ACTIVE" ? "all" : "ACTIVE",
+                    )
+                  }
+                  className={[
+                    "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                    statusFilter === "ACTIVE"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
+                  ].join(" ")}
+                >
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  {t("scheduler.mdm.filters.active")}
+                  <span className="text-[10px] font-semibold">
+                    {activeCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter((current) =>
+                      current === "INACTIVE" ? "all" : "INACTIVE",
+                    )
+                  }
+                  className={[
+                    "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                    statusFilter === "INACTIVE"
+                      ? "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
+                  ].join(" ")}
+                >
+                  <span className="h-2 w-2 rounded-full bg-slate-400" />
+                  {t("scheduler.mdm.filters.inactive")}
+                  <span className="text-[10px] font-semibold">
+                    {inactiveCount}
+                  </span>
+                </button>
+
+                {hasActiveFilters ? (
                   <button
                     type="button"
-                    onClick={() => setSearch("")}
-                    className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    onClick={clearAllFilters}
+                    className="ml-auto inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-blue-600 shadow-sm transition hover:bg-slate-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
                   >
-                    Clear
+                    <span className="text-slate-400">×</span>
+                    {t("scheduler.mdm.filters.clearFilters")}
                   </button>
                 ) : null}
               </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         {errorMessage ? (
@@ -264,7 +394,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
 
           {isLoading ? (
             <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
-              Loading...
+              {t("scheduler.mdm.filters.loading")}
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-950/20">
@@ -272,10 +402,10 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                 🔎
               </div>
               <h4 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
-                No matching records
+                {t("scheduler.mdm.filters.noMatchingRecords")}
               </h4>
               <p className="mx-auto mt-2 max-w-xl text-sm text-slate-500 dark:text-slate-400">
-                Try changing your search keyword.
+                {t("scheduler.mdm.filters.noMatchingDescription")}
               </p>
             </div>
           ) : (
@@ -315,6 +445,26 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                                     {listItem.title}
                                   </div>
 
+                                  <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                    <span
+                                      className="truncate"
+                                      title={listItem.id}
+                                    >
+                                      {listItem.id}
+                                    </span>
+
+                                    <span
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                      }}
+                                    >
+                                      <AxCopyButton
+                                        text={listItem.id}
+                                        size="xs"
+                                      />
+                                    </span>
+                                  </div>
+
                                   {listItem.subtitle ? (
                                     <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
                                       {listItem.subtitle}
@@ -325,7 +475,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                                 {listItem.status ? (
                                   <span
                                     className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${getStatusBadgeClass(
-                                      listItem.status
+                                      listItem.status,
                                     )}`}
                                   >
                                     {listItem.status}
@@ -372,8 +522,8 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                                     openEditModal(item);
                                   }}
                                   className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                                  aria-label="Edit"
-                                  title="Edit"
+                                  aria-label={t("common.edit")}
+                                  title={t("common.edit")}
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
@@ -392,8 +542,16 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                                         ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300"
                                         : "border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
                                     ].join(" ")}
-                                    aria-label={isActive ? "Disable" : "Enable"}
-                                    title={isActive ? "Disable" : "Enable"}
+                                    aria-label={
+                                      isActive
+                                        ? t("common.disable")
+                                        : t("common.enable")
+                                    }
+                                    title={
+                                      isActive
+                                        ? t("common.disable")
+                                        : t("common.enable")
+                                    }
                                   >
                                     {isActive ? (
                                       <Ban className="h-4 w-4" />
@@ -461,10 +619,30 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                                   {listItem.title}
                                 </span>
 
-                                {listItem.subtitle ? (
-                                  <span className="truncate text-xs text-slate-500 dark:text-slate-400">
-                                    {listItem.subtitle}
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                  <span
+                                    className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                                    title={listItem.id}
+                                  >
+                                    {listItem.id}
                                   </span>
+
+                                  <span
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                    }}
+                                  >
+                                    <AxCopyButton
+                                      text={listItem.id}
+                                      size="xs"
+                                    />
+                                  </span>
+                                </div>
+
+                                {listItem.subtitle ? (
+                                  <div className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
+                                    {listItem.subtitle}
+                                  </div>
                                 ) : null}
                               </div>
                             </div>
@@ -492,7 +670,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                             {listItem.status ? (
                               <span
                                 className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(
-                                  listItem.status
+                                  listItem.status,
                                 )}`}
                               >
                                 {listItem.status}
@@ -555,11 +733,14 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
           <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
               <div className="text-sm text-slate-600 dark:text-slate-300">
-                Showing {filteredItems.length} of {items.length}
+                {t("scheduler.mdm.filters.showing")} {filteredItems.length} /{" "}
+                {items.length}
               </div>
 
               <div className="text-xs text-slate-500 dark:text-slate-400">
-                {search.trim() ? "Filtered view" : "All records"}
+                {search.trim()
+                  ? t("scheduler.mdm.filters.filteredView")
+                  : t("scheduler.mdm.filters.allRecords")}
               </div>
             </div>
           </div>
