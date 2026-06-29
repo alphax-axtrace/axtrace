@@ -115,6 +115,25 @@ function hasIdentityOverlap(row: SchedulerBoardRow, ids: Set<string>): boolean {
   return getBoardRowIdentityKeys(row).some((id) => ids.has(id));
 }
 
+function buildBoardRowBusinessKey(row: SchedulerBoardRow): string {
+  return [
+    getBoardRowWorkerId(row),
+    getBoardRowDate(row),
+    getBoardRowStringField(row, "category") ||
+    getBoardRowStringField(row, "shift") ||
+    "",
+    getBoardRowStringField(row, "outlet_id") ||
+    getBoardRowStringField(row, "restaurant_id") ||
+    "",
+    getBoardRowStringField(row, "start") ||
+    getBoardRowStringField(row, "start_time") ||
+    "",
+    getBoardRowStringField(row, "end") ||
+    getBoardRowStringField(row, "end_time") ||
+    "",
+  ].join("||");
+}
+
 export function mergeBoardRows(
   baseRows: SchedulerBoardRow[],
   injectedRows: SchedulerBoardRow[],
@@ -127,28 +146,14 @@ export function mergeBoardRows(
     (row) => !hasIdentityOverlap(row, injectedIds),
   );
 
-  const seen = new Set<string>();
-  const mergedRows: SchedulerBoardRow[] = [];
+  const baseRowsByBusinessKey = new Map<string, SchedulerBoardRow>();
 
-  [...visibleBaseRows, ...injectedRows].forEach((row) => {
-    const rowIds = getBoardRowIdentityKeys(row);
+  for (const row of visibleBaseRows) {
+    baseRowsByBusinessKey.set(buildBoardRowBusinessKey(row), row);
+  }
 
-    if (rowIds.length > 0 && rowIds.some((id) => seen.has(id))) {
-      return;
-    }
-
-    rowIds.forEach((id) => seen.add(id));
-    mergedRows.push(row);
-  });
-
-  return mergedRows;
+  return [...baseRowsByBusinessKey.values(), ...injectedRows];
 }
-
-export function toBoardRows(values: SchedulerBoardRow[]): SchedulerBoardRow[];
-
-export function toBoardRows(
-  values: SchedulerBoardInput | SchedulerBoardValue[],
-): SchedulerBoardRow[];
 
 export function toBoardRows(
   values: SchedulerBoardInput | SchedulerBoardValue[] | SchedulerBoardRow[],
@@ -211,10 +216,14 @@ export function projectBoardRows(input: {
   injectedRows: SchedulerBoardRow[];
   optimisticDeletedRowIds: string[];
 }): SchedulerBoardRow[] {
-  return removeBoardRowsByIds(
-    removeDeletedBoardRows(mergeBoardRows(input.baseRows, input.injectedRows)),
+  const mergedRows = mergeBoardRows(input.baseRows, input.injectedRows);
+  const visibleRows = removeDeletedBoardRows(mergedRows);
+  const projectedRows = removeBoardRowsByIds(
+    visibleRows,
     input.optimisticDeletedRowIds,
   );
+
+  return projectedRows;
 }
 
 function getBoardRowWorkerId(row: SchedulerBoardRow): string {
@@ -278,7 +287,7 @@ export function replaceBoardRowsForWorkerDate(input: {
       worker_id: getBoardRowWorkerId(row) || targetWorkerId,
       assigned_worker_id:
         typeof row.assigned_worker_id === "string" &&
-        row.assigned_worker_id.trim()
+          row.assigned_worker_id.trim()
           ? row.assigned_worker_id
           : targetWorkerId,
       date: getBoardRowDate(row) || targetDate,
@@ -394,8 +403,8 @@ export function sortRuntimeWorkerRows(
   ): boolean => {
     const recommendation = getRecommendation(row) as
       | (ReturnType<typeof getRecommendation> & {
-          isSameOutletSameDay?: boolean;
-        })
+        isSameOutletSameDay?: boolean;
+      })
       | undefined;
 
     return recommendation?.isSameOutletSameDay === true;
