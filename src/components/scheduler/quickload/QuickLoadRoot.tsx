@@ -710,13 +710,13 @@ export function QuickLoadRoot({
         extractRuntimeRangeItems(result),
       );
 
-      console.log("[quickload][patchWorkerDateProjection]", {
-        workerId: input.workerId,
-        date: input.date,
-        apiOk: result.ok,
-        rowCount: replacementRows.length,
-        rows: replacementRows,
-      });
+      // console.log("[quickload][patchWorkerDateProjection]", {
+      //   workerId: input.workerId,
+      //   date: input.date,
+      //   apiOk: result.ok,
+      //   rowCount: replacementRows.length,
+      //   rows: replacementRows,
+      // });
 
       setRuntimeReplacementSlices((current) => {
         const otherSlices = current.filter(
@@ -1329,19 +1329,19 @@ export function QuickLoadRoot({
       baseRows,
     );
 
-    console.log("[quickload][projectedRows]", {
-      baseRowsCount: baseRows.length,
-      slices: runtimeReplacementSlices.map((slice) => ({
-        workerId: slice.workerId,
-        date: slice.date,
-        rowCount: slice.rows.length,
-      })),
-      projectedRowsCount: projectedRows.length,
-      offRows: projectedRows.filter((row) => {
-        const record = row as unknown as Record<string, unknown>;
-        return String(record["shift"] ?? "").toUpperCase() === "OFF";
-      }),
-    });
+    // console.log("[quickload][projectedRows]", {
+    //   baseRowsCount: baseRows.length,
+    //   slices: runtimeReplacementSlices.map((slice) => ({
+    //     workerId: slice.workerId,
+    //     date: slice.date,
+    //     rowCount: slice.rows.length,
+    //   })),
+    //   projectedRowsCount: projectedRows.length,
+    //   offRows: projectedRows.filter((row) => {
+    //     const record = row as unknown as Record<string, unknown>;
+    //     return String(record["shift"] ?? "").toUpperCase() === "OFF";
+    //   }),
+    // });
 
     const normalizedSchedulerState = {
       ...record,
@@ -1659,22 +1659,22 @@ export function QuickLoadRoot({
       return true;
     });
 
-    console.log("[quickload][workerWeekRows]", {
-      rowCount: filteredRows.length,
-      offDays: filteredRows.flatMap((row) =>
-        row.days.flatMap((day) =>
-          day.shifts
-            .filter((shift) => String(shift.shift ?? "").toUpperCase() === "OFF")
-            .map((shift) => ({
-              workerId: row.worker.id,
-              workerName: row.worker.name,
-              date: day.date,
-              shiftId: shift.id,
-              shift: shift.shift,
-            })),
-        ),
-      ),
-    });
+    // console.log("[quickload][workerWeekRows]", {
+    //   rowCount: filteredRows.length,
+    //   offDays: filteredRows.flatMap((row) =>
+    //     row.days.flatMap((day) =>
+    //       day.shifts
+    //         .filter((shift) => String(shift.shift ?? "").toUpperCase() === "OFF")
+    //         .map((shift) => ({
+    //           workerId: row.worker.id,
+    //           workerName: row.worker.name,
+    //           date: day.date,
+    //           shiftId: shift.id,
+    //           shift: shift.shift,
+    //         })),
+    //     ),
+    //   ),
+    // });
 
     return filteredRows;
   }, [
