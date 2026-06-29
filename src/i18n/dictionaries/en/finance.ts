@@ -27,7 +27,13 @@ const finance = {
     accounting: "Accounting",
     notes: "Notes",
   },
-
+  create: {
+    title: "New AP Invoice",
+    subtitle: "Create a draft invoice and attach supporting documents.",
+    saveDraft: "Save Draft",
+    savingDraft: "Saving draft...",
+    requiredError: "Please complete all required fields.",
+  },
   fields: {
     invoiceRef: "Invoice Ref",
     invoiceNumber: "Invoice Number",
@@ -68,6 +74,8 @@ const finance = {
     lineItems: "Line Items",
     description: "Description",
     category: "Category",
+    department: "Department",
+    amount: "Amount",
   },
 
   actions: {

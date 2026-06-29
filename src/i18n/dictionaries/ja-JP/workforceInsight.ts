@@ -12,9 +12,33 @@ const workforceInsight = {
   },
 
   filters: {
-    disciplineActive: "規律フィルター有効",
-    attentionActive: "要対応フィルター有効",
-    watchActive: "監視フィルター有効",
+    worker: "スタッフ",
+    allWorkers: "すべてのスタッフ",
+    searchWorker: "スタッフを検索",
+
+    outlet: "店舗",
+    allOutlets: "すべての店舗",
+    searchOutlet: "店舗を検索",
+
+    selected: "選択済み",
+    available: "選択可能",
+
+    employmentAll: "すべての雇用形態",
+    fullTime: "フルタイム",
+    partTime: "パートタイム",
+
+    active: "有効",
+    inactive: "無効",
+    statusAll: "すべてのステータス",
+
+    sortScoreHigh: "スコア高い順",
+    sortScoreLow: "スコア低い順",
+    sortNameAsc: "名前 A–Z",
+    sortNameDesc: "名前 Z–A",
+
+    disciplineActive: "規律フィルター適用中",
+    attentionActive: "注意フィルター適用中",
+    watchActive: "監視フィルター適用中",
   },
 
   kpi: {
@@ -62,32 +86,25 @@ const workforceInsight = {
     scoreBreakdownSubtitle:
       "貢献度、稼働状況、安定性、規律影響から算出されます。",
 
-    productivityHint:
-      "完了した勤務時間とシフトに基づく貢献度です。",
-    utilizationHint:
-      "選択週にどれだけ配置されたかを示します。",
-    stabilityHint:
-      "少ない拠点で安定して勤務した場合に高くなります。",
-    disciplinePenaltyHint:
-      "規律関連の記録がある場合に減点されます。",
+    productivityHint: "完了した勤務時間とシフトに基づく貢献度です。",
+    utilizationHint: "選択週にどれだけ配置されたかを示します。",
+    stabilityHint: "少ない拠点で安定して勤務した場合に高くなります。",
+    disciplinePenaltyHint: "規律関連の記録がある場合に減点されます。",
 
     disciplineAlertTitle: "規律問題あり",
-    disciplineAlertSubtitle:
-      "運用スコアと信頼性に影響します。",
+    disciplineAlertSubtitle: "運用スコアと信頼性に影響します。",
     disciplineAlertHint:
       "出勤傾向を確認し、繰り返す場合はフォローしてください。",
     statusReasonDiscipline: "規律問題による判定",
 
     howScoringWorksTitle: "スコア算出方法",
     formulaTitle: "計算式",
-    howScoringWorksProductivity:
-      "稼働時間は最大50点まで加点されます。",
+    howScoringWorksProductivity: "稼働時間は最大50点まで加点されます。",
     howScoringWorksUtilization:
       "稼働シフトごとに2点、最大25点まで加点されます。",
     howScoringWorksStability:
       "安定性は15点から開始し、複数拠点に分散すると減点されます。",
-    howScoringWorksDiscipline:
-      "規律問題1件につき5点減点されます。",
+    howScoringWorksDiscipline: "規律問題1件につき5点減点されます。",
 
     statusStable: "安定",
     statusWatch: "監視",
@@ -112,22 +129,18 @@ const workforceInsight = {
     topPerformerDesc:
       "{{name}} がスコア {{score}}、勤務 {{hours}}時間でトップです。",
 
-    statusMixDesc:
-      "安定 {{stable}}、監視 {{watch}}、要対応 {{attention}}。",
+    statusMixDesc: "安定 {{stable}}、監視 {{watch}}、要対応 {{attention}}。",
 
-    disciplineDesc:
-      "今週の規律問題は記録されていません。",
+    disciplineDesc: "今週の規律問題は記録されていません。",
 
-    disciplineDescWithCount:
-      "今週は規律問題が {{count}} 件記録されています。",
+    disciplineDescWithCount: "今週は規律問題が {{count}} 件記録されています。",
 
     shiftLoadDesc:
       "{{count}}件のシフト、平均 {{avg}}時間、合計 {{total}}時間。",
 
     noTopPerformer: "上位人員データはありません。",
 
-    recommendationAttention:
-      "まず要対応の {{count}} 名を確認してください。",
+    recommendationAttention: "まず要対応の {{count}} 名を確認してください。",
 
     recommendationHighLoad:
       "{{count}} 名に負荷が集中しています。今後の配置を調整してください。",
@@ -135,8 +148,7 @@ const workforceInsight = {
     recommendationUnderUtilized:
       "{{count}} 名の稼働が少ない可能性があります。再配置を検討してください。",
 
-    recommendationHealthy:
-      "全体の人員配置は良好です。",
+    recommendationHealthy: "全体の人員配置は良好です。",
   },
 };
 

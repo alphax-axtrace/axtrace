@@ -37,6 +37,30 @@ const workforceInsight = {
   },
 
   filters: {
+    worker: "Worker",
+    allWorkers: "All Workers",
+    searchWorker: "Search worker",
+
+    outlet: "Outlet",
+    allOutlets: "All Outlets",
+    searchOutlet: "Search outlet",
+
+    selected: "Selected",
+    available: "Available",
+
+    employmentAll: "All Employment",
+    fullTime: "Full Time",
+    partTime: "Part Time",
+
+    active: "Active",
+    inactive: "Inactive",
+    statusAll: "All Status",
+
+    sortScoreHigh: "Highest Score",
+    sortScoreLow: "Lowest Score",
+    sortNameAsc: "Name (A–Z)",
+    sortNameDesc: "Name (Z–A)",
+
     disciplineActive: "Discipline filter active",
     attentionActive: "Attention filter active",
     watchActive: "Watch filter active",
@@ -91,28 +115,24 @@ const workforceInsight = {
       "Measures productive contribution based on completed working hours and productive shifts.",
     utilizationHint:
       "Reflects how much the worker was deployed across the selected week.",
-    stabilityHint:
-      "Rewards steadier scheduling across fewer outlets.",
+    stabilityHint: "Rewards steadier scheduling across fewer outlets.",
     disciplinePenaltyHint:
       "Deducts score when discipline-related incidents are recorded.",
 
     disciplineAlertTitle: "Discipline issue detected",
     disciplineAlertSubtitle:
       "This affects operational score and worker reliability.",
-    disciplineAlertHint:
-      "Review attendance pattern and follow up if repeated.",
+    disciplineAlertHint: "Review attendance pattern and follow up if repeated.",
     statusReasonDiscipline: "Driven by discipline issue",
 
     howScoringWorksTitle: "How scoring works",
     formulaTitle: "Formula",
-    howScoringWorksProductivity:
-      "Productive hours contribute up to 50 points.",
+    howScoringWorksProductivity: "Productive hours contribute up to 50 points.",
     howScoringWorksUtilization:
       "Each productive shift contributes 2 points, capped at 25.",
     howScoringWorksStability:
       "Stability starts at 15 and reduces when a worker is spread across more outlets.",
-    howScoringWorksDiscipline:
-      "Each discipline issue deducts 5 points.",
+    howScoringWorksDiscipline: "Each discipline issue deducts 5 points.",
 
     statusStable: "Stable",
     statusWatch: "Watch",
@@ -120,7 +140,7 @@ const workforceInsight = {
 
     traceCount: "{{count}} shifts",
     traceCountSuffix: "shifts",
-impact: "Impact",
+    impact: "Impact",
   },
 
   insights: {
@@ -140,8 +160,7 @@ impact: "Impact",
     statusMixDesc:
       "{{stable}} stable, {{watch}} watch, {{attention}} attention.",
 
-    disciplineDesc:
-      "No discipline incidents recorded in the current week.",
+    disciplineDesc: "No discipline incidents recorded in the current week.",
 
     disciplineDescWithCount:
       "{{count}} discipline incidents recorded in the current week.",
@@ -160,8 +179,7 @@ impact: "Impact",
     recommendationUnderUtilized:
       "{{count}} workers appear under-utilized. Consider redistribution.",
 
-    recommendationHealthy:
-      "Workforce distribution looks healthy overall.",
+    recommendationHealthy: "Workforce distribution looks healthy overall.",
   },
 };
 

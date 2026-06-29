@@ -12,11 +12,34 @@ const workforceInsight = {
   },
 
   filters: {
-    disciplineActive: "Penapis disiplin aktif",
-    attentionActive: "Penapis perlu tindakan aktif",
-    watchActive: "Penapis pantau aktif",
-  },
+    worker: "Pekerja",
+    allWorkers: "Semua Pekerja",
+    searchWorker: "Cari pekerja",
 
+    outlet: "Outlet",
+    allOutlets: "Semua Outlet",
+    searchOutlet: "Cari outlet",
+
+    selected: "Dipilih",
+    available: "Tersedia",
+
+    employmentAll: "Semua Jenis Pekerjaan",
+    fullTime: "Sepenuh Masa",
+    partTime: "Separuh Masa",
+
+    active: "Aktif",
+    inactive: "Tidak Aktif",
+    statusAll: "Semua Status",
+
+    sortScoreHigh: "Skor Tertinggi",
+    sortScoreLow: "Skor Terendah",
+    sortNameAsc: "Nama A–Z",
+    sortNameDesc: "Nama Z–A",
+
+    disciplineActive: "Penapis disiplin aktif",
+    attentionActive: "Penapis perhatian aktif",
+    watchActive: "Penapis pemerhatian aktif",
+  },
   kpi: {
     workers: "Pekerja",
     hours: "Jam",
@@ -68,8 +91,7 @@ const workforceInsight = {
       "Menunjukkan sejauh mana pekerja digunakan dalam minggu dipilih.",
     stabilityHint:
       "Memberi ganjaran kepada penjadualan yang lebih stabil merentasi lokasi.",
-    disciplinePenaltyHint:
-      "Menolak skor apabila terdapat insiden disiplin.",
+    disciplinePenaltyHint: "Menolak skor apabila terdapat insiden disiplin.",
 
     disciplineAlertTitle: "Insiden disiplin dikesan",
     disciplineAlertSubtitle:
@@ -80,14 +102,12 @@ const workforceInsight = {
 
     howScoringWorksTitle: "Cara pengiraan skor",
     formulaTitle: "Formula",
-    howScoringWorksProductivity:
-      "Jam produktif menyumbang sehingga 50 mata.",
+    howScoringWorksProductivity: "Jam produktif menyumbang sehingga 50 mata.",
     howScoringWorksUtilization:
       "Setiap syif produktif menyumbang 2 mata, maksimum 25.",
     howScoringWorksStability:
       "Kestabilan bermula pada 15 dan berkurang jika pekerja merentasi lebih banyak lokasi.",
-    howScoringWorksDiscipline:
-      "Setiap insiden disiplin menolak 5 mata.",
+    howScoringWorksDiscipline: "Setiap insiden disiplin menolak 5 mata.",
 
     statusStable: "Stabil",
     statusWatch: "Pantau",
@@ -95,7 +115,7 @@ const workforceInsight = {
 
     traceCount: "{{count}} syif",
     traceCountSuffix: "syif",
-impact: "Kesan",
+    impact: "Kesan",
   },
 
   insights: {
@@ -115,8 +135,7 @@ impact: "Kesan",
     statusMixDesc:
       "{{stable}} stabil, {{watch}} pantau, {{attention}} perlu tindakan.",
 
-    disciplineDesc:
-      "Tiada insiden disiplin direkodkan dalam minggu semasa.",
+    disciplineDesc: "Tiada insiden disiplin direkodkan dalam minggu semasa.",
 
     disciplineDescWithCount:
       "{{count}} insiden disiplin direkodkan dalam minggu semasa.",

@@ -14,7 +14,13 @@ const finance = {
     allEntities: "所有实体",
     allDepartments: "所有部门",
   },
-
+  create: {
+    title: "新建AP发票",
+    subtitle: "创建发票草稿并附加支持文件。",
+    saveDraft: "保存草稿",
+    savingDraft: "正在保存草稿...",
+    requiredError: "请填写所有必填字段。",
+  },
   sections: {
     actions: "操作",
     details: "发票详情",
@@ -66,6 +72,8 @@ const finance = {
     lineItems: "明细行",
     description: "描述",
     category: "类别",
+    department: "部门",
+    amount: "金额",
   },
   actions: {
     submit: "提交",

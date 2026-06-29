@@ -14,7 +14,13 @@ const finance = {
     allEntities: "ทุกนิติบุคคล",
     allDepartments: "ทุกแผนก",
   },
-
+  create: {
+    title: "ใบแจ้งหนี้ AP ใหม่",
+    subtitle: "สร้างร่างใบแจ้งหนี้และแนบเอกสารประกอบ",
+    saveDraft: "บันทึกร่าง",
+    savingDraft: "กำลังบันทึกร่าง...",
+    requiredError: "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน",
+  },
   sections: {
     actions: "การดำเนินการ",
     details: "รายละเอียดใบแจ้งหนี้",
@@ -66,6 +72,8 @@ const finance = {
     lineItems: "รายการย่อย",
     description: "รายละเอียด",
     category: "หมวดหมู่",
+    department: "แผนก",
+    amount: "จำนวนเงิน",
   },
   actions: {
     submit: "ส่ง",

@@ -14,7 +14,13 @@ const finance = {
     allEntities: "Semua Entiti",
     allDepartments: "Semua Jabatan",
   },
-
+  create: {
+    title: "Invois AP Baharu",
+    subtitle: "Cipta draf invois dan lampirkan dokumen sokongan.",
+    saveDraft: "Simpan Draf",
+    savingDraft: "Menyimpan draf...",
+    requiredError: "Sila lengkapkan semua medan wajib.",
+  },
   sections: {
     actions: "Tindakan",
     details: "Butiran Invois",
@@ -67,6 +73,8 @@ const finance = {
     lineItems: "Baris Item",
     description: "Penerangan",
     category: "Kategori",
+    department: "Jabatan",
+    amount: "Amaun",
   },
   actions: {
     submit: "Hantar",

@@ -4,6 +4,7 @@ const common = {
   save: "保存",
   cancel: "キャンセル",
   close: "閉じる",
+  clear: "クリア",
   open: "開く",
   loading: "読込中...",
   settings: "設定",

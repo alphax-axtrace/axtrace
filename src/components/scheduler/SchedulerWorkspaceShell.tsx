@@ -587,9 +587,9 @@ export default function SchedulerWorkspaceShell() {
               endDate={scheduleEndDate}
               onDateRangeChange={handleDateRangeChange}
               onRerun={onReload}
-              onRefresh={onReload}
+              // onRefresh={onReload}
               onOpenMasterData={handleOpenMasterData}
-              refreshLoading={runLoading}
+              // refreshLoading={runLoading}
             />
           )}
         </div>
