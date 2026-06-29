@@ -1120,8 +1120,8 @@ export function QuickLoadRoot({
 
           pay_rate:
             bulkEditDraft.updatePayRate &&
-            !bulkEditDraft.clearPayRate &&
-            Number.isFinite(payRateValue)
+              !bulkEditDraft.clearPayRate &&
+              Number.isFinite(payRateValue)
               ? payRateValue
               : undefined,
 
@@ -1520,21 +1520,21 @@ export function QuickLoadRoot({
     const rows =
       filters.periodMode === "custom"
         ? buildWorkerDateRangeRows({
-            quickLoadState,
-            startDate: filters.customStartDate || effectiveWeekStartDate,
-            endDate:
-              filters.customEndDate ||
-              filters.customStartDate ||
-              effectiveWeekStartDate,
-            workerIds: filters.workerIds,
-            outletIds: filters.outletIds,
-          })
+          quickLoadState,
+          startDate: filters.customStartDate || effectiveWeekStartDate,
+          endDate:
+            filters.customEndDate ||
+            filters.customStartDate ||
+            effectiveWeekStartDate,
+          workerIds: filters.workerIds,
+          outletIds: filters.outletIds,
+        })
         : buildWorkerWeekRows({
-            quickLoadState,
-            startDate: effectiveWeekStartDate,
-            workerIds: filters.workerIds,
-            outletIds: filters.outletIds,
-          });
+          quickLoadState,
+          startDate: effectiveWeekStartDate,
+          workerIds: filters.workerIds,
+          outletIds: filters.outletIds,
+        });
 
     const rowsWithAvailability = rows.map((row) => {
       const workerAvailabilityKeyPrefix = normalizeWorkerIdForAvailability(
@@ -2127,11 +2127,10 @@ export function QuickLoadRoot({
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="relative shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
         <div
-          className={`relative transition-all duration-300 ease-in-out ${
-            showFilters
-              ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
-              : "max-h-0 overflow-hidden opacity-0"
-          }`}
+          className={`relative transition-all duration-300 ease-in-out ${showFilters
+            ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
+            : "max-h-0 overflow-hidden opacity-0"
+            }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="relative min-w-[280px] flex-1 overflow-visible">
@@ -2169,7 +2168,7 @@ export function QuickLoadRoot({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-center gap-2">
             <button
@@ -2256,13 +2255,14 @@ export function QuickLoadRoot({
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="p-4">
-            <div className="relative h-1 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div className="absolute inset-y-0 left-0 w-1/3 animate-[slide_1.2s_linear_infinite] rounded-full bg-blue-500" />
-            </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {isLoading ? (
+            <div className="p-4">
+              <div className="relative h-1 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div className="absolute inset-y-0 left-0 w-1/3 animate-[slide_1.2s_linear_infinite] rounded-full bg-blue-500" />
+              </div>
 
-            <style jsx>{`
+              <style jsx>{`
               @keyframes slide {
                 0% {
                   transform: translateX(-100%);
@@ -2272,155 +2272,156 @@ export function QuickLoadRoot({
                 }
               }
             `}</style>
-          </div>
-        ) : !hasWorkers ? (
-          <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
-            {t("scheduler.quickload.loading")}
-          </div>
-        ) : (
+            </div>
+          ) : !hasWorkers ? (
+            <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
+              {t("scheduler.quickload.loading")}
+            </div>
+          ) : (
             isMonthMode
               ? workerMonthRows.length === 0
               : workerWeekRows.length === 0
           ) ? (
-          <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
-            {t("scheduler.quickload.noData")}
-          </div>
-        ) : (
-          <>
-            {cutShift ? (
-              <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
-                {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
-                {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"} ·{" "}
-                {cutShift.shift.outletName ||
-                  cutShift.shift.outletShortCode ||
-                  cutShift.shift.outletId ||
-                  cutShift.shift.shift ||
-                  "-"}
-                <button
-                  type="button"
-                  onClick={() => setCutShift(null)}
-                  className="ml-3 underline"
+            <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
+              {t("scheduler.quickload.noData")}
+            </div>
+          ) : (
+            <>
+              {cutShift ? (
+                <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
+                  {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
+                  {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"} ·{" "}
+                  {cutShift.shift.outletName ||
+                    cutShift.shift.outletShortCode ||
+                    cutShift.shift.outletId ||
+                    cutShift.shift.shift ||
+                    "-"}
+                  <button
+                    type="button"
+                    onClick={() => setCutShift(null)}
+                    className="ml-3 underline"
+                  >
+                    {t("common.cancel")}
+                  </button>
+                </div>
+              ) : null}
+
+              {autoAssignFeedbackMessage ? (
+                <div
+                  className={[
+                    "border-b px-3 py-2 text-xs font-semibold",
+                    autoAssignFeedbackTone === "error"
+                      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300"
+                      : autoAssignFeedbackTone === "warning"
+                        ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                        : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
+                  ].join(" ")}
                 >
-                  {t("common.cancel")}
-                </button>
-              </div>
-            ) : null}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 truncate">
+                      {t("scheduler.masterData.scheduleGeneration.successTitle")}:{" "}
+                      {autoAssignFeedbackMessage}
+                    </div>
 
-            {autoAssignFeedbackMessage ? (
-              <div
-                className={[
-                  "border-b px-3 py-2 text-xs font-semibold",
-                  autoAssignFeedbackTone === "error"
-                    ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300"
-                    : autoAssignFeedbackTone === "warning"
-                      ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                      : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
-                ].join(" ")}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0 truncate">
-                    {t("scheduler.masterData.scheduleGeneration.successTitle")}:{" "}
-                    {autoAssignFeedbackMessage}
-                  </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {autoAssignUndoVisible ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onUndoLastAutoAssign?.();
+                          }}
+                          disabled={autoAssignUndoLoading}
+                          className="rounded-full border border-current bg-white/80 px-2.5 py-1 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-950/80"
+                        >
+                          {autoAssignUndoLoading
+                            ? t(
+                              "scheduler.masterData.scheduleGeneration.undoLoading",
+                            )
+                            : t("scheduler.masterData.scheduleGeneration.undo")}
+                        </button>
+                      ) : null}
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    {autoAssignUndoVisible ? (
                       <button
                         type="button"
                         onClick={() => {
-                          void onUndoLastAutoAssign?.();
+                          onDismissAutoAssignFeedback?.();
                         }}
-                        disabled={autoAssignUndoLoading}
-                        className="rounded-full border border-current bg-white/80 px-2.5 py-1 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-950/80"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/70 dark:hover:bg-slate-900/70"
+                        aria-label={t("scheduler.actions.dismiss")}
+                        title={t("scheduler.actions.dismiss")}
                       >
-                        {autoAssignUndoLoading
-                          ? t(
-                              "scheduler.masterData.scheduleGeneration.undoLoading",
-                            )
-                          : t("scheduler.masterData.scheduleGeneration.undo")}
+                        ×
                       </button>
-                    ) : null}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDismissAutoAssignFeedback?.();
-                      }}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/70 dark:hover:bg-slate-900/70"
-                      aria-label={t("scheduler.actions.dismiss")}
-                      title={t("scheduler.actions.dismiss")}
-                    >
-                      ×
-                    </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : null}
-            {isMonthMode ? (
-              <div className="relative h-full min-h-0">
-                {monthRuntimeLoading ? (
-                  <div className="pointer-events-none absolute right-4 top-4 z-30 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-950/90 dark:text-slate-300">
-                    {t("scheduler.quickload.loadingMonth")}
-                  </div>
-                ) : null}
+              ) : null}
+              {isMonthMode ? (
+                <div className="relative h-full min-h-0">
+                  {monthRuntimeLoading ? (
+                    <div className="pointer-events-none absolute right-4 top-4 z-30 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-950/90 dark:text-slate-300">
+                      {t("scheduler.quickload.loadingMonth")}
+                    </div>
+                  ) : null}
 
-                <WorkerMonthView
-                  tenantId={tenantId}
-                  year={filters.year}
-                  month={filters.month}
-                  rows={workerMonthRows}
-                  selectionMode={selectionMode}
-                  selectedShiftIds={selectedShiftIds}
-                  onToggleShiftSelection={handleToggleShiftSelection}
-                />
-              </div>
-            ) : isCustomMode ? (
-              <div className="relative h-full min-h-0">
-                {customRuntimeLoading ? (
-                  <div className="pointer-events-none absolute right-4 top-4 z-30 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-950/90 dark:text-slate-300">
-                    {t("scheduler.quickload.loading")}
-                  </div>
-                ) : null}
+                  <WorkerMonthView
+                    tenantId={tenantId}
+                    year={filters.year}
+                    month={filters.month}
+                    rows={workerMonthRows}
+                    selectionMode={selectionMode}
+                    selectedShiftIds={selectedShiftIds}
+                    onToggleShiftSelection={handleToggleShiftSelection}
+                  />
+                </div>
+              ) : isCustomMode ? (
+                <div className="relative h-full min-h-0">
+                  {customRuntimeLoading ? (
+                    <div className="pointer-events-none absolute right-4 top-4 z-30 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-xs font-semibold text-slate-500 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-950/90 dark:text-slate-300">
+                      {t("scheduler.quickload.loading")}
+                    </div>
+                  ) : null}
 
-                <WorkerDateRangeCalendarView
+                  <WorkerDateRangeCalendarView
+                    tenantId={tenantId}
+                    startDate={effectiveCustomStartDate}
+                    endDate={effectiveCustomEndDate}
+                    rows={visibleWorkerWeekRows}
+                    selectionMode={selectionMode}
+                    selectedShiftIds={selectedShiftIds}
+                    onToggleShiftSelection={handleToggleShiftSelection}
+                  />
+                </div>
+              ) : (
+                <WorkerWeekView
                   tenantId={tenantId}
-                  startDate={effectiveCustomStartDate}
-                  endDate={effectiveCustomEndDate}
+                  startDate={effectiveWeekStartDate}
                   rows={visibleWorkerWeekRows}
+                  lastPasteTarget={lastPasteTarget}
+                  onLastPasteTargetConsumed={handleLastPasteTargetConsumed}
+                  filters={filters}
+                  moveRecommendations={moveRecommendations}
+                  cutShiftId={cutShift?.shift.id ?? null}
+                  cutShiftDate={cutShift?.date ?? null}
+                  onCutShift={handleCutShiftToggle}
+                  onPasteShift={handlePasteShift}
+                  onQuickAdd={openQuickCreate}
+                  onQuickDelete={handleQuickDelete}
+                  onQuickEdit={openQuickEdit}
+                  onUpdateConfirmationStatus={onUpdateConfirmationStatus}
+                  onRefreshWorkerDate={refreshWorkerDateProjection}
+                  onCopyAvailabilityLink={handleCopyAvailabilityLink}
+                  copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
+                  onSendWorkerWhatsapp={handleSendWorkerWhatsappClick}
+                  sendingWhatsappWorkerId={sendingWhatsappWorkerId}
                   selectionMode={selectionMode}
                   selectedShiftIds={selectedShiftIds}
                   onToggleShiftSelection={handleToggleShiftSelection}
                 />
-              </div>
-            ) : (
-              <WorkerWeekView
-                tenantId={tenantId}
-                startDate={effectiveWeekStartDate}
-                rows={visibleWorkerWeekRows}
-                lastPasteTarget={lastPasteTarget}
-                onLastPasteTargetConsumed={handleLastPasteTargetConsumed}
-                filters={filters}
-                moveRecommendations={moveRecommendations}
-                cutShiftId={cutShift?.shift.id ?? null}
-                cutShiftDate={cutShift?.date ?? null}
-                onCutShift={handleCutShiftToggle}
-                onPasteShift={handlePasteShift}
-                onQuickAdd={openQuickCreate}
-                onQuickDelete={handleQuickDelete}
-                onQuickEdit={openQuickEdit}
-                onUpdateConfirmationStatus={onUpdateConfirmationStatus}
-                onRefreshWorkerDate={refreshWorkerDateProjection}
-                onCopyAvailabilityLink={handleCopyAvailabilityLink}
-                copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
-                onSendWorkerWhatsapp={handleSendWorkerWhatsappClick}
-                sendingWhatsappWorkerId={sendingWhatsappWorkerId}
-                selectionMode={selectionMode}
-                selectedShiftIds={selectedShiftIds}
-                onToggleShiftSelection={handleToggleShiftSelection}
-              />
-            )}
-          </>
-        )}
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {quickCreateTarget ? (
