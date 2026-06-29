@@ -7,6 +7,7 @@ const common = {
   save: "Save",
   cancel: "Cancel",
   close: "Close",
+  clear: "Clear",
   open: "Open",
   loading: "Loading...",
   settings: "Settings",

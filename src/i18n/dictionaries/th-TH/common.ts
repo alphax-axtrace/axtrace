@@ -16,6 +16,7 @@ const common = {
   save: "บันทึก",
   cancel: "ยกเลิก",
   close: "ปิด",
+  clear: "ล้าง",
   open: "เปิด",
   loading: "กำลังโหลด...",
   settings: "การตั้งค่า",

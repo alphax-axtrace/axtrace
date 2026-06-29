@@ -45,7 +45,7 @@ import { useWorkforceInsightData } from "./hooks/useWorkforceInsightData";
 import WorkforceKpiStrip from "./sections/WorkforceKpiStrip";
 import WorkforceWorkerRankingSection from "./sections/WorkforceWorkerRankingSection";
 import WorkforceScoreDrawer from "./sections/WorkforceScoreDrawer";
-import SchedulerDateRangePicker from "@/components/scheduler/ui/SchedulerDateRangePicker";
+import WorkforceInsightToolbar from "./sections/WorkforceInsightToolbar";
 
 export default function WorkforceInsightView() {
   const { t } = useI18n();
@@ -60,117 +60,92 @@ export default function WorkforceInsightView() {
     setEmploymentFilter,
     statusFilter,
     setStatusFilter,
+
+    workerIds,
+    setWorkerIds,
+    outletIds,
+    setOutletIds,
+    workerOptions,
+    outletOptions,
+    workerSort,
+    setWorkerSort,
+
     selectWorker,
     closeWorker,
   } = useWorkforceInsightData();
 
-const [kpiFilter, setKpiFilter] = useState<
-  "all" | "discipline" | "attention" | "watch"
->("all");
+  const [kpiFilter, setKpiFilter] = useState<
+    "all" | "discipline" | "attention" | "watch"
+  >("all");
 
-const filteredWorkers = useMemo(() => {
-  if (!overview) {
-    return [];
-  }
+  const filteredWorkers = useMemo(() => {
+    if (!overview) {
+      return [];
+    }
 
-  if (kpiFilter === "discipline") {
-    return overview.workers.filter((worker) => worker.disciplineCount > 0);
-  }
+    if (kpiFilter === "discipline") {
+      return overview.workers.filter((worker) => worker.disciplineCount > 0);
+    }
 
-  if (kpiFilter === "attention") {
-    return overview.workers.filter((worker) => worker.operationalScore < 60);
-  }
+    if (kpiFilter === "attention") {
+      return overview.workers.filter((worker) => worker.operationalScore < 60);
+    }
 
-  if (kpiFilter === "watch") {
-    return overview.workers.filter(
-      (worker) =>
-        worker.operationalScore >= 60 && worker.operationalScore < 75
+    if (kpiFilter === "watch") {
+      return overview.workers.filter(
+        (worker) =>
+          worker.operationalScore >= 60 && worker.operationalScore < 75,
+      );
+    }
+
+    return overview.workers;
+  }, [kpiFilter, overview]);
+
+  if (loading || !overview) {
+    return (
+      <div className="px-4 py-4 sm:px-5 sm:py-5 lg:px-6 lg:py-6">
+        {t("workforceInsight.loading")}
+      </div>
     );
   }
 
-  return overview.workers;
-}, [kpiFilter, overview]);
-
-if (loading || !overview) {
-  return (
-    <div className="px-4 py-4 sm:px-5 sm:py-5 lg:px-6 lg:py-6">
-      {t("workforceInsight.loading")}
-    </div>
-  );
-}
-
   return (
     <div className="space-y-3 px-3 py-3 sm:space-y-5 sm:px-5 sm:py-5 lg:space-y-6 lg:px-6 lg:py-6">
-      {/* FILTER BAR */}
-      <div className="space-y-2 lg:space-y-0">
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
-          <div className="min-w-0 lg:w-[270px]">
-            <SchedulerDateRangePicker
-              startDate={startDate}
-              endDate={endDate}
-              onChange={(nextStart, nextEnd) => {
-                setDateRange(nextStart, nextEnd);
-              }}
-              variant="default"
-              presetMode="weekly"
-            />
-          </div>
+      <WorkforceInsightToolbar
+        startDate={startDate}
+        endDate={endDate}
+        onDateRangeChange={setDateRange}
+        workerIds={workerIds}
+        onWorkerIdsChange={setWorkerIds}
+        workerOptions={workerOptions}
+        outletIds={outletIds}
+        onOutletIdsChange={setOutletIds}
+        outletOptions={outletOptions}
+        employmentFilter={employmentFilter}
+        onEmploymentFilterChange={setEmploymentFilter}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        workerSort={workerSort}
+        onWorkerSortChange={setWorkerSort}
+      />
 
-          <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center lg:gap-3">
-            <div className="min-w-0 lg:w-[160px]">
-              <select
-                value={employmentFilter}
-                onChange={(e) =>
-                  setEmploymentFilter(
-                    e.target.value as "all" | "full-time" | "part-time"
-                  )
-                }
-                className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-700"
-              >
-                <option value="all">{t("scheduler.workspace.workerType")}</option>
-                <option value="full-time">{t("scheduler.admin.fullTime")}</option>
-                <option value="part-time">{t("scheduler.admin.partTime")}</option>
-              </select>
-            </div>
-
-            <div className="min-w-0 lg:w-[140px]">
-              <select
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(
-                    e.target.value as "active" | "inactive" | "all"
-                  )
-                }
-                className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-700"
-              >
-                <option value="active">{t("scheduler.admin.active")}</option>
-                <option value="inactive">{t("scheduler.admin.inactive")}</option>
-                <option value="all">{t("scheduler.workspace.all")}</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
-
-<WorkforceKpiStrip
-  overview={overview}
-  activeFilter={kpiFilter}
-  onDisciplineClick={() =>
-    setKpiFilter((current) =>
-      current === "discipline" ? "all" : "discipline"
-    )
-  }
-  onAttentionClick={() =>
-    setKpiFilter((current) =>
-      current === "attention" ? "all" : "attention"
-    )
-  }
-  onWatchClick={() =>
-    setKpiFilter((current) =>
-      current === "watch" ? "all" : "watch"
-    )
-  }
-/>
+      <WorkforceKpiStrip
+        overview={overview}
+        activeFilter={kpiFilter}
+        onDisciplineClick={() =>
+          setKpiFilter((current) =>
+            current === "discipline" ? "all" : "discipline",
+          )
+        }
+        onAttentionClick={() =>
+          setKpiFilter((current) =>
+            current === "attention" ? "all" : "attention",
+          )
+        }
+        onWatchClick={() =>
+          setKpiFilter((current) => (current === "watch" ? "all" : "watch"))
+        }
+      />
 
       <div className="sticky top-0 z-20 -mx-3 sm:-mx-5 lg:-mx-6">
         <div className="border-y border-slate-200/70 bg-white/90 px-3 py-1 backdrop-blur supports-[backdrop-filter]:bg-white/75 sm:px-5 lg:px-6">
@@ -178,35 +153,32 @@ if (loading || !overview) {
         </div>
       </div>
 
-{kpiFilter !== "all" && (
-  <div className="flex items-center gap-2 text-xs">
-    <span className="rounded-full bg-slate-100 px-2 py-1 font-medium text-slate-700">
-{kpiFilter === "discipline" &&
-  `⚠ ${t("workforceInsight.filters.disciplineActive")}`}
-{kpiFilter === "attention" &&
-  `🔴 ${t("workforceInsight.filters.attentionActive")}`}
-{kpiFilter === "watch" &&
-  `🟠 ${t("workforceInsight.filters.watchActive")}`}
-    </span>
+      {kpiFilter !== "all" && (
+        <div className="flex items-center gap-2 text-xs">
+          <span className="rounded-full bg-slate-100 px-2 py-1 font-medium text-slate-700">
+            {kpiFilter === "discipline" &&
+              `⚠ ${t("workforceInsight.filters.disciplineActive")}`}
+            {kpiFilter === "attention" &&
+              `🔴 ${t("workforceInsight.filters.attentionActive")}`}
+            {kpiFilter === "watch" &&
+              `🟠 ${t("workforceInsight.filters.watchActive")}`}
+          </span>
 
-    <button
-      type="button"
-      className="text-slate-500 underline hover:text-slate-700"
-      onClick={() => setKpiFilter("all")}
-    >
-      {t("common.clear")}
-    </button>
-  </div>
-)}
-<WorkforceWorkerRankingSection
-  workers={filteredWorkers}
-  onSelectWorker={selectWorker}
-/>
+          <button
+            type="button"
+            className="text-slate-500 underline hover:text-slate-700"
+            onClick={() => setKpiFilter("all")}
+          >
+            {t("common.clear")}
+          </button>
+        </div>
+      )}
+      <WorkforceWorkerRankingSection
+        workers={filteredWorkers}
+        onSelectWorker={selectWorker}
+      />
       {selectedWorker ? (
-        <WorkforceScoreDrawer
-          detail={selectedWorker}
-          onClose={closeWorker}
-        />
+        <WorkforceScoreDrawer detail={selectedWorker} onClose={closeWorker} />
       ) : null}
     </div>
   );
@@ -220,8 +192,14 @@ function WorkforceInsightBanner({
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const insights = useMemo(() => buildInsightMessages(overview, t), [overview, t]);
-  const analysis = useMemo(() => buildExpandedAnalysis(overview, t), [overview, t]);
+  const insights = useMemo(
+    () => buildInsightMessages(overview, t),
+    [overview, t],
+  );
+  const analysis = useMemo(
+    () => buildExpandedAnalysis(overview, t),
+    [overview, t],
+  );
   const [activeIndex, setActiveIndex] = useState(0);
 
   const safeIndex = insights.length > 0 ? activeIndex % insights.length : 0;
@@ -262,11 +240,11 @@ function WorkforceInsightBanner({
               </div>
 
               <div className="flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.08em] text-slate-400 sm:text-[10px]">
-<span>
-  {expanded
-    ? t("workforceInsight.banner.hide")
-    : t("workforceInsight.banner.expand")}
-</span>
+                <span>
+                  {expanded
+                    ? t("workforceInsight.banner.hide")
+                    : t("workforceInsight.banner.expand")}
+                </span>
                 <ChevronDown
                   size={12}
                   className={`transition-transform duration-200 ${
@@ -287,7 +265,9 @@ function WorkforceInsightBanner({
                 <span
                   key={`insight-dot-${index}`}
                   className={`h-1.5 rounded-full ${
-                    index === safeIndex ? "w-4 bg-slate-900" : "w-1.5 bg-slate-300"
+                    index === safeIndex
+                      ? "w-4 bg-slate-900"
+                      : "w-1.5 bg-slate-300"
                   }`}
                 />
               ))}
@@ -313,7 +293,9 @@ function WorkforceInsightBanner({
                 />
                 <div className="sm:col-span-2">
                   <AnalysisCard
-                    title={t("workforceInsight.insights.sections.recommendation")}
+                    title={t(
+                      "workforceInsight.insights.sections.recommendation",
+                    )}
                     value={analysis.recommendation}
                     tone="highlight"
                   />
@@ -333,11 +315,7 @@ type AnalysisCardProps = {
   tone?: "default" | "highlight";
 };
 
-function AnalysisCard({
-  title,
-  value,
-  tone = "default",
-}: AnalysisCardProps) {
+function AnalysisCard({ title, value, tone = "default" }: AnalysisCardProps) {
   return (
     <div
       className={`rounded-lg border px-3 py-2 ${
@@ -358,18 +336,18 @@ function AnalysisCard({
 
 function buildInsightMessages(
   overview: WorkforceOverview,
-  t: (key: string, vars?: Record<string, string | number>) => string
+  t: (key: string, vars?: Record<string, string | number>) => string,
 ): string[] {
   const workers = overview.workers ?? [];
   const topWorker = getTopWorker(workers);
   const attentionCount = workers.filter(
-    (worker) => worker.operationalScore < 60
+    (worker) => worker.operationalScore < 60,
   ).length;
   const watchCount = workers.filter(
-    (worker) => worker.operationalScore >= 60 && worker.operationalScore < 75
+    (worker) => worker.operationalScore >= 60 && worker.operationalScore < 75,
   ).length;
   const stableCount = workers.filter(
-    (worker) => worker.operationalScore >= 75
+    (worker) => worker.operationalScore >= 75,
   ).length;
 
   const messages: string[] = [];
@@ -380,7 +358,7 @@ function buildInsightMessages(
         name: topWorker.workerName || topWorker.workerId,
         score: topWorker.operationalScore,
         hours: topWorker.totalHours.toFixed(1),
-      })
+      }),
     );
   }
 
@@ -389,14 +367,14 @@ function buildInsightMessages(
       stable: stableCount,
       watch: watchCount,
       attention: attentionCount,
-    })
+    }),
   );
 
   if (overview.disciplineEvents > 0) {
     messages.push(
       t("workforceInsight.insights.disciplineDescWithCount", {
         count: overview.disciplineEvents,
-      })
+      }),
     );
   } else {
     messages.push(t("workforceInsight.insights.disciplineDesc"));
@@ -406,7 +384,7 @@ function buildInsightMessages(
     t("workforceInsight.insights.summary", {
       shifts: overview.totalShifts,
       workers: overview.totalWorkers,
-    })
+    }),
   );
 
   messages.push(
@@ -414,7 +392,7 @@ function buildInsightMessages(
       count: overview.totalShifts,
       avg: overview.avgHoursPerShift.toFixed(2),
       total: overview.totalHours.toFixed(1),
-    })
+    }),
   );
 
   return messages;
@@ -422,7 +400,7 @@ function buildInsightMessages(
 
 function buildExpandedAnalysis(
   overview: WorkforceOverview,
-  t: (key: string, vars?: Record<string, string | number>) => string
+  t: (key: string, vars?: Record<string, string | number>) => string,
 ): {
   topPerformer: string;
   statusMix: string;
@@ -435,24 +413,23 @@ function buildExpandedAnalysis(
   const topWorker = getTopWorker(workers);
 
   const attentionWorkers = workers.filter(
-    (worker) => worker.operationalScore < 60
+    (worker) => worker.operationalScore < 60,
   );
 
   const watchWorkers = workers.filter(
-    (worker) =>
-      worker.operationalScore >= 60 && worker.operationalScore < 75
+    (worker) => worker.operationalScore >= 60 && worker.operationalScore < 75,
   );
 
   const stableWorkers = workers.filter(
-    (worker) => worker.operationalScore >= 75
+    (worker) => worker.operationalScore >= 75,
   );
 
   const underUtilizedWorkers = workers.filter(
-    (worker) => worker.totalHours < 20
+    (worker) => worker.totalHours < 20,
   );
 
   const heavilyLoadedWorkers = workers.filter(
-    (worker) => worker.totalHours >= 60
+    (worker) => worker.totalHours >= 60,
   );
 
   // TOP PERFORMER
@@ -487,30 +464,22 @@ function buildExpandedAnalysis(
   });
 
   // RECOMMENDATION (priority logic)
-  let recommendation = t(
-    "workforceInsight.insights.recommendationHealthy"
-  );
+  let recommendation = t("workforceInsight.insights.recommendationHealthy");
 
   if (attentionWorkers.length > 0) {
-    recommendation = t(
-      "workforceInsight.insights.recommendationAttention",
-      {
-        count: attentionWorkers.length,
-      }
-    );
+    recommendation = t("workforceInsight.insights.recommendationAttention", {
+      count: attentionWorkers.length,
+    });
   } else if (heavilyLoadedWorkers.length > 0) {
-    recommendation = t(
-      "workforceInsight.insights.recommendationHighLoad",
-      {
-        count: heavilyLoadedWorkers.length,
-      }
-    );
+    recommendation = t("workforceInsight.insights.recommendationHighLoad", {
+      count: heavilyLoadedWorkers.length,
+    });
   } else if (underUtilizedWorkers.length > 0) {
     recommendation = t(
       "workforceInsight.insights.recommendationUnderUtilized",
       {
         count: underUtilizedWorkers.length,
-      }
+      },
     );
   }
 

@@ -37,17 +37,15 @@
 import { normalizeShift } from "../mappers/normalizeShift";
 import type { ShiftRecord } from "../types";
 
-type SchedulerWorker = {
-  id?: string;
-  worker_id?: string;
-  name?: string;
-};
-
 type SchedulerSlot = {
   assigned_worker_id?: string;
   assigned_worker_label?: string;
+  worker_id?: string;
+  worker_name?: string;
+  worker_label?: string;
   outlet_id?: string;
   outlet_name?: string;
+  restaurant_name?: string;
   date?: string;
   start?: string;
   end?: string;
@@ -57,47 +55,12 @@ type SchedulerSlot = {
   remarks?: string;
 };
 
-type SchedulerGatewayState = {
-  slots?: SchedulerSlot[];
-  workers?: SchedulerWorker[];
-};
-
-type SchedulerGatewayOutput = {
-  state?: SchedulerGatewayState;
-};
-
-type SchedulerGatewayResponse = {
-  ok?: boolean;
-  tenant_id?: string;
-  schedule_date?: string;
-  week_label?: string;
-  source?: string;
-  output_json?: SchedulerGatewayOutput;
-};
-
 type GetShiftsParams = {
   tenantId?: string | null;
   scheduleDate?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
 };
-
-function buildWorkerNameMap(
-  workers: SchedulerWorker[]
-): Record<string, string> {
-  const map: Record<string, string> = {};
-
-  for (const worker of workers) {
-    const workerId = (worker.worker_id ?? worker.id ?? "").trim();
-    const workerName = (worker.name ?? "").trim();
-
-    if (!workerId || !workerName) {
-      continue;
-    }
-
-    map[workerId] = workerName;
-  }
-
-  return map;
-}
 
 function resolveTenantFallback(): string {
   if (typeof window === "undefined") {
@@ -125,6 +88,21 @@ function resolveTenantFallback(): string {
   return "";
 }
 
+function resolveDateRange(params?: GetShiftsParams): {
+  startDate: string;
+  endDate: string;
+} {
+  const fallbackDate = resolveScheduleDate(params?.scheduleDate);
+
+  const startDate = (params?.startDate ?? "").trim() || fallbackDate;
+  const endDate = (params?.endDate ?? "").trim() || startDate;
+
+  return {
+    startDate,
+    endDate,
+  };
+}
+
 function resolveScheduleDate(scheduleDate?: string | null): string {
   const normalized = (scheduleDate ?? "").trim();
 
@@ -150,19 +128,23 @@ export const workforceScheduleRepo = {
         return [];
       }
 
-      const payload = {
-        tenant_id: tenant,
-        schedule_date: resolveScheduleDate(params?.scheduleDate),
-        mode: "init" as const,
-      };
+      const { startDate, endDate } = resolveDateRange(params);
 
-      const response = await fetch("/api/scheduler/run", {
+      const response = await fetch("/api/ax-cru/run", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         credentials: "same-origin",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          agent: "scheduler",
+          entity: "runtime_assignment",
+          action: "list_by_date_range",
+          payload: {
+            start_date: startDate,
+            end_date: endDate,
+          },
+        }),
       });
 
       if (!response.ok) {
@@ -171,26 +153,46 @@ export const workforceScheduleRepo = {
         return [];
       }
 
-      const json = (await response.json()) as SchedulerGatewayResponse;
+      const json = (await response.json()) as {
+        ok?: boolean;
+        data?: {
+          ok?: boolean;
+          items?: SchedulerSlot[];
+        };
+        error?: {
+          message?: string;
+        };
+      };
 
-      if (!json.ok) {
+      if (!json.ok || !json.data?.ok) {
         console.error("[workforceScheduleRepo] response ok=false", json);
         return [];
       }
 
-      const state = json.output_json?.state;
+      const slots = Array.isArray(json.data.items) ? json.data.items : [];
 
-      if (!state) {
-        console.error("[workforceScheduleRepo] missing output_json.state", json);
-        return [];
-      }
-
-      const slots = Array.isArray(state.slots) ? state.slots : [];
-      const workers = Array.isArray(state.workers) ? state.workers : [];
-
-      const workerNameMap = buildWorkerNameMap(workers);
-
-      return slots.map((slot) => normalizeShift(slot, workerNameMap));
+      return slots.map((slot) =>
+        normalizeShift(
+          {
+            assigned_worker_id: slot.worker_id ?? slot.assigned_worker_id,
+            assigned_worker_label:
+              slot.worker_label ?? slot.assigned_worker_label,
+            outlet_id: slot.outlet_id,
+            outlet_name: slot.outlet_name ?? slot.restaurant_name,
+            date: slot.date,
+            start: slot.start,
+            end: slot.end,
+            duration_hours: slot.duration_hours,
+            status: slot.status,
+            shift: slot.shift,
+            remarks: slot.remarks,
+          },
+          {
+            [slot.worker_id ?? slot.assigned_worker_id ?? ""]:
+              slot.worker_name ?? "",
+          },
+        ),
+      );
     } catch (error) {
       console.error("[workforceScheduleRepo] fetch error", error);
       return [];

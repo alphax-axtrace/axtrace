@@ -1,8 +1,26 @@
 type WorkerListItem = {
   worker_id?: string;
   workerId?: string;
+
+  name?: string;
+  worker_name?: string;
+  workerName?: string;
+
   worker_type?: string;
+  employment_type?: string;
   employmentType?: string;
+
+  assignment_mode?: string;
+  assignmentMode?: string;
+
+  permit_type?: string;
+  permitType?: string;
+
+  employer?: string;
+  address?: string;
+  school?: string;
+  referral?: string;
+
   status?: string;
   active?: boolean | string | number;
 };
@@ -17,14 +35,26 @@ export type WorkforceEmploymentType = "full-time" | "part-time";
 export type WorkforceWorkerMetaMap = Record<
   string,
   {
+    name?: string;
     employmentType?: WorkforceEmploymentType;
+    assignmentMode?: string;
+    permitType?: string;
+    employer?: string;
+    address?: string;
+    school?: string;
+    referral?: string;
     status?: "active" | "inactive";
   }
 >;
 
+function normalizeText(value?: string): string | undefined {
+  const normalized = (value ?? "").trim();
+  return normalized || undefined;
+}
+
 function normalizeEmploymentType(
-  value?: string
-): WorkforceEmploymentType | null {
+  value?: string,
+): WorkforceEmploymentType | undefined {
   const normalized = (value ?? "").trim().toLowerCase();
 
   if (
@@ -43,21 +73,17 @@ function normalizeEmploymentType(
     return "part-time";
   }
 
-  return null;
+  return undefined;
 }
 
 function normalizeWorkerStatus(
-  value?: string | boolean | number
+  value?: string | boolean | number,
 ): "active" | "inactive" {
   const normalized = String(value ?? "")
     .trim()
     .toLowerCase();
 
-  if (
-    normalized === "active" ||
-    normalized === "true" ||
-    normalized === "1"
-  ) {
+  if (normalized === "active" || normalized === "true" || normalized === "1") {
     return "active";
   }
 
@@ -66,7 +92,7 @@ function normalizeWorkerStatus(
 
 export const workforceWorkerRepo = {
   async getEmploymentMap(
-    tenantId?: string | null
+    tenantId?: string | null,
   ): Promise<WorkforceWorkerMetaMap> {
     const tenant = (tenantId ?? "").trim().toLowerCase();
 
@@ -83,7 +109,7 @@ export const workforceWorkerRepo = {
         headers: {
           "Content-Type": "application/json",
         },
-      }
+      },
     );
 
     const json = (await response.json()) as WorkerListApiResponse;
@@ -96,18 +122,25 @@ export const workforceWorkerRepo = {
 
     for (const item of json.items) {
       const workerId = (item.workerId ?? item.worker_id ?? "").trim();
-      const employmentType = normalizeEmploymentType(
-        item.employmentType ?? item.worker_type
-      );
-      const status = normalizeWorkerStatus(item.status ?? item.active);
 
       if (!workerId) {
         continue;
       }
 
       map[workerId] = {
-        employmentType: employmentType ?? undefined,
-        status,
+        name: normalizeText(item.workerName ?? item.worker_name ?? item.name),
+        employmentType: normalizeEmploymentType(
+          item.employmentType ?? item.employment_type ?? item.worker_type,
+        ),
+        assignmentMode: normalizeText(
+          item.assignmentMode ?? item.assignment_mode,
+        ),
+        permitType: normalizeText(item.permitType ?? item.permit_type),
+        employer: normalizeText(item.employer),
+        address: normalizeText(item.address),
+        school: normalizeText(item.school),
+        referral: normalizeText(item.referral),
+        status: normalizeWorkerStatus(item.status ?? item.active),
       };
     }
 

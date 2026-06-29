@@ -27,6 +27,7 @@ const common = {
   save: "保存",
   cancel: "取消",
   close: "关闭",
+  clear: "清除",
   open: "打开",
   loading: "加载中...",
   settings: "设置",

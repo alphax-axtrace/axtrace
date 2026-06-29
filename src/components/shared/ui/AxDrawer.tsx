@@ -1,7 +1,3 @@
-/* ======================================================================
-   src/components/shared/ui/AxDrawer.tsx
-   ====================================================================== */
-
 "use client";
 
 import type { ReactNode } from "react";
@@ -13,6 +9,7 @@ type Props = {
   children: ReactNode;
   onClose: () => void;
   closeLabel?: string;
+  drawerClassName?: string;
 };
 
 export default function AxDrawer({
@@ -22,6 +19,7 @@ export default function AxDrawer({
   children,
   onClose,
   closeLabel = "Close",
+  drawerClassName,
 }: Props) {
   if (!open) {
     return null;
@@ -37,7 +35,8 @@ export default function AxDrawer({
       />
 
       <div
-        className="
+        className={[
+          `
           absolute inset-x-0 bottom-0
           max-h-[82vh]
           overflow-y-auto
@@ -54,7 +53,9 @@ export default function AxDrawer({
           sm:rounded-t-none
           sm:border-l
           sm:border-slate-200
-        "
+          `,
+          drawerClassName,
+        ].join(" ")}
       >
         {(title || subtitle) && (
           <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3">

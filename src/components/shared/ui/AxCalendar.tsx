@@ -1,6 +1,6 @@
 "use client";
 
-import React, {
+import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -464,6 +464,12 @@ export default function AxCalendar({
   onChange,
 }: Props) {
   const { t, lang } = useI18n();
+
+  const [activeMode, setActiveMode] = useState<AxCalendarMode>(mode);
+
+  useEffect(() => {
+    setActiveMode(mode);
+  }, [mode]);
   const dateLocale: Locale = useMemo(() => {
     switch (lang) {
       case "zh-CN":
@@ -525,12 +531,12 @@ export default function AxCalendar({
       {
         startDate: value.startDate,
         endDate: value.endDate,
-        fallback: getModeTitle(mode, t),
+        fallback: getModeTitle(activeMode, t),
       },
       dateLocale,
       lang,
     );
-  }, [value.startDate, value.endDate, mode, t, dateLocale, lang]);
+  }, [value.startDate, value.endDate, activeMode, t, dateLocale, lang]);
 
   useEffect(() => {
     function onDocumentMouseDown(event: MouseEvent) {
@@ -553,7 +559,7 @@ export default function AxCalendar({
     function updatePosition() {
       if (!triggerRef.current) return;
       const rect = triggerRef.current.getBoundingClientRect();
-      setPopupPosition(computePopupPosition(rect, variant, mode));
+      setPopupPosition(computePopupPosition(rect, variant, activeMode));
     }
 
     updatePosition();
@@ -565,7 +571,7 @@ export default function AxCalendar({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, variant, mode]);
+  }, [open, variant, activeMode]);
 
   function applyRange(start: Date, end: Date) {
     onChange(toIsoDate(startOfDay(start)), toIsoDate(startOfDay(end)));
@@ -575,12 +581,12 @@ export default function AxCalendar({
   function handleSelect(date: Date | undefined) {
     if (!date) return;
 
-    if (mode === "month") {
+    if (activeMode === "month") {
       applyRange(getStartOfMonth(date), getEndOfMonth(date));
       return;
     }
 
-    if (mode === "custom") {
+    if (activeMode === "custom") {
       const selectedDate = toIsoDate(startOfDay(date));
 
       if (!customDraftStartDate || customDraftEndDate) {
@@ -634,7 +640,8 @@ export default function AxCalendar({
     return { from, to };
   }, [customDraftStartDate, customDraftEndDate]);
 
-  const displayRange = mode === "custom" ? customDraftRange : selectedRange;
+  const displayRange =
+    activeMode === "custom" ? customDraftRange : selectedRange;
   const monthGridItems = useMemo(
     () => buildMonthGridItems(dateLocale),
     [dateLocale],
@@ -680,8 +687,11 @@ export default function AxCalendar({
                     <button
                       key={item}
                       type="button"
-                      onClick={() => onModeChange?.(item)}
-                      className={presetBtnClass(mode === item, variant)}
+                      onClick={() => {
+                        setActiveMode(item);
+                        onModeChange?.(item);
+                      }}
+                      className={presetBtnClass(activeMode === item, variant)}
                     >
                       <div className="text-sm font-medium">
                         {t(`scheduler.workspace.datePicker.${item}`)}
@@ -704,7 +714,7 @@ export default function AxCalendar({
                   ))}
                 </div>
 
-                {mode === "week" ? (
+                {activeMode === "week" ? (
                   <div className="mt-3 border-t border-slate-200 pt-3">
                     <button
                       type="button"
@@ -726,7 +736,7 @@ export default function AxCalendar({
                       </div>
                     </button>
                   </div>
-                ) : mode === "month" ? (
+                ) : activeMode === "month" ? (
                   <div className="mt-3 border-t border-slate-200 pt-3">
                     <button
                       type="button"
@@ -755,10 +765,10 @@ export default function AxCalendar({
                 <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
                   <div className="min-w-0">
                     <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      {getModeTitle(mode, t)}
+                      {getModeTitle(activeMode, t)}
                     </div>
                     <div className="mt-1 text-sm font-medium text-slate-900">
-                      {getModeHelper(mode, t)}
+                      {getModeHelper(activeMode, t)}
                     </div>
                   </div>
 
@@ -767,7 +777,7 @@ export default function AxCalendar({
                   </div>
                 </div>
 
-                {mode === "custom" ? (
+                {activeMode === "custom" ? (
                   <div className="mb-3 space-y-3">
                     <div className="grid grid-cols-2 gap-2">
                       <input
@@ -918,7 +928,7 @@ export default function AxCalendar({
                     </div>
                   </div>
                 ) : null}
-                {mode === "month" ? (
+                {activeMode === "month" ? (
                   <div className="px-1 pb-2">
                     <div className="mb-4 flex h-9 items-center justify-between">
                       <button
@@ -1006,7 +1016,7 @@ export default function AxCalendar({
 
                       <div
                         className={
-                          mode === "custom"
+                          activeMode === "custom"
                             ? "grid flex-1 grid-cols-2"
                             : "flex flex-1 justify-center"
                         }
@@ -1017,7 +1027,7 @@ export default function AxCalendar({
                           })}
                         </div>
 
-                        {mode === "custom" && (
+                        {activeMode === "custom" && (
                           <div className="text-center text-sm font-semibold text-slate-800">
                             {format(
                               new Date(
@@ -1060,14 +1070,16 @@ export default function AxCalendar({
                         month={visibleMonth}
                         onMonthChange={setVisibleMonth}
                         selected={
-                          mode === "custom"
+                          activeMode === "custom"
                             ? fromIsoDate(customDraftStartDate)
                             : selectedAnchorDate
                         }
                         onSelect={handleSelect}
                         onDayMouseEnter={(date) => setHoverDate(date)}
                         onDayMouseLeave={() => setHoverDate(null)}
-                        numberOfMonths={mode === "custom" && !isSidebar ? 2 : 1}
+                        numberOfMonths={
+                          activeMode === "custom" && !isSidebar ? 2 : 1
+                        }
                         weekStartsOn={1}
                         showOutsideDays
                         locale={dateLocale}
@@ -1091,20 +1103,20 @@ export default function AxCalendar({
                                 }
                               : undefined,
                           hoverStart: hoverDate
-                            ? getPreviewStartDate(hoverDate, mode)
+                            ? getPreviewStartDate(hoverDate, activeMode)
                             : undefined,
                           hoverEnd: hoverDate
-                            ? getPreviewEndDate(hoverDate, mode)
+                            ? getPreviewEndDate(hoverDate, activeMode)
                             : undefined,
                           hoverMiddle:
-                            hoverDate && mode !== "custom"
+                            hoverDate && activeMode !== "custom"
                               ? {
                                   from: addDays(
-                                    getPreviewStartDate(hoverDate, mode),
+                                    getPreviewStartDate(hoverDate, activeMode),
                                     1,
                                   ),
                                   to: addDays(
-                                    getPreviewEndDate(hoverDate, mode),
+                                    getPreviewEndDate(hoverDate, activeMode),
                                     -1,
                                   ),
                                 }
@@ -1112,7 +1124,7 @@ export default function AxCalendar({
                         }}
                         classNames={{
                           months:
-                            mode === "custom" && !isSidebar
+                            activeMode === "custom" && !isSidebar
                               ? "flex flex-row justify-center gap-14"
                               : "flex flex-col items-center",
                           month: "space-y-0",
@@ -1141,7 +1153,7 @@ export default function AxCalendar({
                     </div>
                   </>
                 )}
-                {mode === "custom" ? (
+                {activeMode === "custom" ? (
                   <div className="mt-3 flex justify-end gap-2">
                     <button
                       type="button"
@@ -1202,9 +1214,9 @@ export default function AxCalendar({
             </div>
 
             <div className="mt-0.5 text-[11px] text-slate-600 lg:hidden">
-              {mode === "month"
+              {activeMode === "month"
                 ? t("scheduler.workspace.datePicker.monthlySelectionHelper")
-                : mode === "custom"
+                : activeMode === "custom"
                   ? t("scheduler.workspace.datePicker.customRangeHelper")
                   : t("scheduler.workspace.datePicker.weeklySelectionHelper")}
             </div>

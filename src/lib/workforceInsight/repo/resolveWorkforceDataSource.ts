@@ -18,6 +18,8 @@ import type { ShiftRecord } from "../types";
 export type WorkforceGetShiftsParams = {
   tenantId?: string | null;
   scheduleDate?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
 };
 
 export type WorkforceDataSourceRepo = {
@@ -25,7 +27,7 @@ export type WorkforceDataSourceRepo = {
 };
 
 export function resolveWorkforceDataSource(
-  tenantLabel?: string | null
+  tenantLabel?: string | null,
 ): WorkforceDataSourceRepo {
   const tenant = (tenantLabel ?? "").trim().toLowerCase();
 

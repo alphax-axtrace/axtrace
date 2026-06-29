@@ -15,6 +15,7 @@ const common = {
   save: "Simpan",
   cancel: "Batal",
   close: "Tutup",
+  clear: "Kosongkan",
   open: "Buka",
   loading: "Memuatkan...",
   settings: "Tetapan",

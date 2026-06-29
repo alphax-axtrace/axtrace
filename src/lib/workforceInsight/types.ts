@@ -16,6 +16,16 @@ export type ShiftRecord = {
   isOff: boolean;
 };
 
+export type WorkforceWorkerSort =
+  | "score_desc"
+  | "score_asc"
+  | "name_asc"
+  | "name_desc";
+
+export type WorkforceEmploymentFilter = "all" | "full-time" | "part-time";
+
+export type WorkforceStatusFilter = "active" | "inactive" | "all";
+
 export type WorkerAggregate = {
   workerId: string;
   workerLabel: string;
