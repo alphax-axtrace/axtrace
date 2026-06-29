@@ -1912,6 +1912,8 @@ export function QuickLoadRoot({
 
       service_start_date: outlet.service_start_date,
       service_end_date: outlet.service_end_date,
+      serviceStartDate: outlet.serviceStartDate,
+      serviceEndDate: outlet.serviceEndDate,
     }));
   }, [quickLoadState.outlets]);
 
@@ -1921,11 +1923,16 @@ export function QuickLoadRoot({
     outlet: {
       service_start_date?: string;
       service_end_date?: string;
+      serviceStartDate?: string;
+      serviceEndDate?: string;
     },
     targetDate: string,
   ): boolean {
-    const start = outlet.service_start_date?.trim();
-    const end = outlet.service_end_date?.trim();
+    const start =
+      outlet.service_start_date?.trim() || outlet.serviceStartDate?.trim();
+
+    const end =
+      outlet.service_end_date?.trim() || outlet.serviceEndDate?.trim();
 
     if (!start && !end) {
       return true;

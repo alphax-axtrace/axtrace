@@ -21,7 +21,52 @@ type BulkEditWorkerOption = {
 type BulkEditOutletOption = {
   id: string;
   name: string;
+
+  service_start_date?: string;
+  service_end_date?: string;
+  serviceStartDate?: string;
+  serviceEndDate?: string;
 };
+
+function normalizeServiceDate(value: string | undefined): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isOutletValidForDate(
+  outlet: BulkEditOutletOption,
+  targetDate: string,
+): boolean {
+  const scheduleDate = targetDate.trim();
+
+  if (!scheduleDate) {
+    return true;
+  }
+
+  const serviceStartDate =
+    normalizeServiceDate(outlet.service_start_date) ||
+    normalizeServiceDate(outlet.serviceStartDate);
+
+  const serviceEndDate =
+    normalizeServiceDate(outlet.service_end_date) ||
+    normalizeServiceDate(outlet.serviceEndDate);
+
+  if (serviceStartDate && scheduleDate < serviceStartDate) {
+    return false;
+  }
+
+  if (serviceEndDate && scheduleDate > serviceEndDate) {
+    return false;
+  }
+
+  return true;
+}
+
+function isOutletValidForAllDates(
+  outlet: BulkEditOutletOption,
+  targetDates: string[],
+): boolean {
+  return targetDates.every((date) => isOutletValidForDate(outlet, date));
+}
 
 type BulkEditTagOption = {
   value: string;
@@ -91,12 +136,26 @@ export function SchedulerBulkEditModal({
       .slice(0, 10);
   }, [workerOptions, workerQuery]);
 
+  const selectedShiftDates = useMemo(() => {
+    return Array.from(
+      new Set(
+        selectedShifts
+          .map((item) => item.date.trim())
+          .filter(Boolean),
+      ),
+    );
+  }, [selectedShifts]);
+
   const filteredOutlets = useMemo(() => {
     const keyword = outletQuery.trim().toLowerCase();
 
     return [...outletOptions]
       .sort((a, b) => a.name.localeCompare(b.name))
       .filter((outlet) => {
+        if (!isOutletValidForAllDates(outlet, selectedShiftDates)) {
+          return false;
+        }
+
         if (!keyword) return true;
 
         return (
@@ -105,7 +164,7 @@ export function SchedulerBulkEditModal({
         );
       })
       .slice(0, 10);
-  }, [outletOptions, outletQuery]);
+  }, [outletOptions, outletQuery, selectedShiftDates]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent): void {
@@ -149,7 +208,7 @@ export function SchedulerBulkEditModal({
         onClick={(event) => event.stopPropagation()}
         className="flex max-h-[92vh] w-full max-w-[880px] flex-col overflow-visible rounded-[26px] border border-slate-200/90 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950"
       >
-        <div className="border-b border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950">
+        <div className="rounded-t-[26px] border-b border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[22px] font-semibold leading-none text-slate-900 dark:text-slate-100">
