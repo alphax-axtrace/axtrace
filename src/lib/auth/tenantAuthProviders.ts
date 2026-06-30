@@ -6,26 +6,23 @@ export type AuthProvider =
   | "entra"
   | "select";
 
-export const TENANT_AUTH_PROVIDERS: Readonly<
-  Record<string, AuthProvider>
-> = {
+export const TENANT_AUTH_PROVIDERS: Readonly<Record<string, AuthProvider>> = {
   demo: "none",
   armstrong: "cognito",
   alphaxtec: "cognito",
-  infinix: "local",
-  app: "local",
-};
-//added
-const TENANT_COGNITO_ENABLED: Readonly<
-  Record<string, boolean>
-> = {
-  armstrong: true,
-  alphaxtec: true,
-  infinix: true,
+  infinix: "cognito",
+  app: "cognito",
 };
 
+// const TENANT_COGNITO_ENABLED: Readonly<Record<string, boolean>> = {
+//   armstrong: true,
+//   alphaxtec: true,
+//   infinix: true,
+//   app: true,
+// };
+
 export function resolveAuthProviderForTenant(
-  tenantId?: string | null
+  tenantId?: string | null,
 ): AuthProvider {
   const normalizedTenantId = String(tenantId || "")
     .trim()
@@ -35,21 +32,9 @@ export function resolveAuthProviderForTenant(
     return "select";
   }
 
-  return (
-    TENANT_AUTH_PROVIDERS[normalizedTenantId] ??
-    "select"
-  );
+  return TENANT_AUTH_PROVIDERS[normalizedTenantId] ?? "select";
 }
-export function tenantSupportsCognito(
-  tenantId?: string | null
-): boolean {
-  const normalizedTenantId = String(tenantId || "")
-    .trim()
-    .toLowerCase();
 
-  return (
-    TENANT_COGNITO_ENABLED[
-      normalizedTenantId
-    ] === true
-  );
+export function tenantSupportsCognito(tenantId?: string | null): boolean {
+  return resolveAuthProviderForTenant(tenantId) === "cognito";
 }

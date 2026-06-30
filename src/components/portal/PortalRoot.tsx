@@ -107,7 +107,7 @@ const URL_MODE_CONVERSATION = "conversation";
  */
 const LOGIN_PATH = "/login";
 function subscribeClientReady(): () => void {
-  return () => { };
+  return () => {};
 }
 
 function getClientReadySnapshot(): boolean {
@@ -319,17 +319,17 @@ function tenantLabelFromInfo(info: TenantInfo): string {
 function formatAccessReason(reason?: string): string {
   switch ((reason || "").trim()) {
     case "login_required":
-      return "Login required.";
+      return "workspace.access.reason.loginRequired";
     case "user_not_provisioned":
-      return "Your account is not provisioned for this workspace.";
+      return "workspace.access.reason.userNotProvisioned";
     case "user_inactive":
-      return "Your account is inactive.";
+      return "workspace.access.reason.userInactive";
     case "tenant_mismatch":
-      return "Your account does not belong to this tenant.";
+      return "workspace.access.reason.tenantMismatch";
     case "access_check_failed":
-      return "Unable to verify workspace access right now.";
+      return "workspace.access.reason.accessCheckFailed";
     default:
-      return "You do not have access to this workspace.";
+      return "workspace.access.reason.default";
   }
 }
 
@@ -341,6 +341,7 @@ function WorkspaceAccessGate({
   bypass?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [allowed, setAllowed] = useState(false);
   const [reason, setReason] = useState<string>("");
@@ -422,10 +423,14 @@ function WorkspaceAccessGate({
     return (
       <div className="flex h-full w-full items-center justify-center">
         <div className="rounded-xl border border-neutral-200 bg-white px-6 py-5 text-sm text-neutral-600 shadow-sm">
-          Checking workspace access...
+          {t("workspace.access.checking")}
         </div>
       </div>
     );
+  }
+
+  if (!allowed && reason === "login_required") {
+    return null;
   }
 
   if (!allowed) {
@@ -433,10 +438,10 @@ function WorkspaceAccessGate({
       <div className="flex h-full w-full items-center justify-center p-6">
         <div className="w-full max-w-lg rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
           <div className="text-lg font-semibold text-neutral-900">
-            Access denied
+            {t("workspace.access.deniedTitle")}
           </div>
           <div className="mt-2 text-sm text-neutral-600">
-            {formatAccessReason(reason)}
+            {t(formatAccessReason(reason))}
           </div>
 
           {hostInfo ? (
@@ -446,7 +451,7 @@ function WorkspaceAccessGate({
           ) : null}
 
           <div className="mt-5 text-xs text-neutral-500">
-            Please sign in with a provisioned account for this tenant.
+            {t("workspace.access.provisionedHint")}
           </div>
 
           <div className="mt-5 flex gap-3">
@@ -455,7 +460,7 @@ function WorkspaceAccessGate({
               onClick={() => router.replace(buildLoginHref())}
               className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
             >
-              Return to login
+              {t("workspace.access.actions.returnToLogin")}
             </button>
 
             <button
@@ -463,7 +468,7 @@ function WorkspaceAccessGate({
               onClick={() => window.location.reload()}
               className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
             >
-              Retry
+              {t("workspace.access.actions.retry")}
             </button>
           </div>
         </div>

@@ -328,6 +328,7 @@ function deriveTenantFromNext(next: string): string {
 
 export default function LoginPageClient({
   host: initialHost,
+  authProvider: initialAuthProvider,
   hostTenantId: initialHostTenantId,
 }: LoginPageClientProps) {
   const searchParams = useSearchParams();
@@ -393,8 +394,9 @@ export default function LoginPageClient({
       ...resolved,
       host: derivedHost || resolved.host,
       tenantId: initialHostTenantId || resolved.tenantId,
+      authProvider: initialAuthProvider,
     };
-  }, [derivedHost, initialHostTenantId]);
+  }, [derivedHost, initialHostTenantId, initialAuthProvider]);
 
   const explicitTenantForLogin = useMemo(() => {
     const candidate = effectiveTenant || policy.tenantId || "";
@@ -402,16 +404,11 @@ export default function LoginPageClient({
   }, [effectiveTenant, policy.tenantId]);
 
   const canUseLocalPassword = useMemo(() => {
-    return policy.requireLogin;
-  }, [policy.requireLogin]);
-  /*
-const canShowCognitoOption = useMemo(() => {
-  const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-  return tenantSupportsCognito(tenant);
-}, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
-*/
-  const canShowCognitoOption = useMemo(() => {
     return policy.authProvider === "local";
+  }, [policy.authProvider]);
+
+  const canShowCognitoOption = useMemo(() => {
+    return policy.authProvider === "cognito";
   }, [policy.authProvider]);
 
   useEffect(() => {
@@ -513,6 +510,14 @@ const canShowCognitoOption = useMemo(() => {
   }
 
   const anyLoading = loadingLocal;
+
+  if (policy.authProvider === "cognito") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
+        <div className="text-sm text-slate-500">Redirecting to Cognito...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">

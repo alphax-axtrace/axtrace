@@ -214,6 +214,7 @@ import {
   resolveAuthProviderForTenant,
   type AuthProvider,
 } from "@/lib/auth/tenantAuthProviders";
+
 export type HostPolicy = {
   host: string;
   env: "staging" | "prod";
@@ -241,11 +242,13 @@ const AUTH_DEBUG = process.env.AUTH_DEBUG === "true";
 
 function debugLog(message: string, payload: Record<string, unknown>): void {
   if (!AUTH_DEBUG) return;
-  console.log(message, payload);
+  // console.log(message, payload);
 }
 
 function normalizeHost(hostname: string): string {
-  const s = String(hostname || "").toLowerCase().trim();
+  const s = String(hostname || "")
+    .toLowerCase()
+    .trim();
   return s
     .replace(/^https?:\/\//, "")
     .split("/")[0]
@@ -343,7 +346,9 @@ function buildPolicy(args: {
   loginEnabled?: boolean;
   loginPath?: string;
 }): HostPolicy {
-  const tenantId = String(args.tenantId || "").trim().toLowerCase();
+  const tenantId = String(args.tenantId || "")
+    .trim()
+    .toLowerCase();
 
   return {
     host: args.host,
@@ -381,9 +386,10 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
     return buildPolicy({
       host,
       env,
+      tenantId: "app",
       sharedPortal: true,
       requireLogin: true,
-      authProvider: "local",
+      authProvider: resolveAuthProviderForTenant("app"),
       useGatewayAuth: env === "staging" ? gatewayEnabled : false,
       loginEnabled: true,
       loginPath: "/login",
@@ -430,7 +436,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
 
 export async function resolveHostPolicy(
   hostname: string,
-  options?: ResolveHostPolicyOptions
+  options?: ResolveHostPolicyOptions,
 ): Promise<HostPolicy> {
   const requestedHost = normalizeHost(hostname);
   const devHost = normalizeHost(options?.devHost || "");
@@ -444,8 +450,7 @@ export async function resolveHostPolicy(
     requestedHost,
     devHost: devHost || null,
     effectiveHost,
-    usingDevHostOverride:
-      effectiveHost !== requestedHost && Boolean(devHost),
+    usingDevHostOverride: effectiveHost !== requestedHost && Boolean(devHost),
     authUseGateway: AUTH_USE_GATEWAY,
     publicUseGateway: NEXT_PUBLIC_USE_AUTH_GATEWAY,
     nodeEnv: process.env.NODE_ENV || "unknown",

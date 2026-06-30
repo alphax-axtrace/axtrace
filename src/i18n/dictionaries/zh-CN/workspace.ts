@@ -76,13 +76,10 @@ const workspace = {
   /* ===== TRACEY / FALLBACK NARRATIVE ===== */
   executionInProgress: "执行中",
   aiTraceabilityInquiry: "AI 可追溯性查询",
-  traceyGeneratingDecisionBrief:
-    "TRACEY 正在生成带证据关联的可追溯决策摘要。",
+  traceyGeneratingDecisionBrief: "TRACEY 正在生成带证据关联的可追溯决策摘要。",
   noDecisionBriefReturned: "未返回决策摘要。",
-  unverifiableAiDecisionsRisk:
-    "不可验证的 AI 决策会带来治理风险。",
-  waitWhileTraceyCompiles:
-    "请等待 TRACEY 汇总证据与治理检查结果。",
+  unverifiableAiDecisionsRisk: "不可验证的 AI 决策会带来治理风险。",
+  waitWhileTraceyCompiles: "请等待 TRACEY 汇总证据与治理检查结果。",
   adoptStructuredAiTraceability:
     "在扩大企业部署前，应先采用结构化 AI 可追溯体系。",
   collectingEvidence: "正在收集证据…",
@@ -110,6 +107,24 @@ const workspace = {
   overview: "总览",
   attentionView: "关注",
   lastUpdated: "更新时间",
+
+  access: {
+    deniedTitle: "访问被拒绝",
+    checking: "正在检查工作区访问权限...",
+    provisionedHint: "请使用已开通此租户权限的账号登录。",
+    reason: {
+      loginRequired: "需要登录。",
+      userNotProvisioned: "您的账号尚未开通此工作区权限。",
+      userInactive: "您的账号已停用。",
+      tenantMismatch: "您的账号不属于此租户。",
+      accessCheckFailed: "目前无法验证工作区访问权限。",
+      default: "您无权访问此工作区。",
+    },
+    actions: {
+      retry: "重试",
+      returnToLogin: "返回登录",
+    },
+  },
 };
 
 export default workspace;

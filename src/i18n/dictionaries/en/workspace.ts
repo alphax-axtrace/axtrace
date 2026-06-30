@@ -117,6 +117,25 @@ const workspace = {
   overview: "Overview",
   attentionView: "Attention",
   lastUpdated: "Last updated",
+
+  access: {
+    deniedTitle: "Access denied",
+    checking: "Checking workspace access...",
+    provisionedHint:
+      "Please sign in with a provisioned account for this tenant.",
+    reason: {
+      loginRequired: "Login required.",
+      userNotProvisioned: "Your account is not provisioned for this workspace.",
+      userInactive: "Your account is inactive.",
+      tenantMismatch: "Your account does not belong to this tenant.",
+      accessCheckFailed: "Unable to verify workspace access right now.",
+      default: "You do not have access to this workspace.",
+    },
+    actions: {
+      retry: "Retry",
+      returnToLogin: "Return to login",
+    },
+  },
 };
 
 export default workspace;

@@ -44,17 +44,13 @@ const workspace = {
   filled: "割当済",
   totalSlots: "総枠数",
   unassignedSlotsSample: "未割当枠（例）",
-  openBoardInspectAssign:
-    "ボードを開く → 確認 → 割当して不足を解消",
-  noUnassignedListReturned:
-    "未割当リストはありません。",
+  openBoardInspectAssign: "ボードを開く → 確認 → 割当して不足を解消",
+  noUnassignedListReturned: "未割当リストはありません。",
   topRuleConflicts: "主なルール競合",
-  ruleConflictsHint:
-    "スケジュール結果から検出された主な制約",
+  ruleConflictsHint: "スケジュール結果から検出された主な制約",
   blocker: "制約",
   affected: "影響",
-  noBlockersReturned:
-    "制約はありません。",
+  noBlockersReturned: "制約はありません。",
   openBoard: "ボードを開く",
   showGapsNextWeek: "来週の不足を表示",
   inspectConflicts: "競合確認",
@@ -62,14 +58,11 @@ const workspace = {
 
   executionInProgress: "実行中",
   aiTraceabilityInquiry: "AIトレーサビリティ確認",
-  traceyGeneratingDecisionBrief:
-    "TRACEYが証跡付きの判断要約を生成しています。",
-  noDecisionBriefReturned:
-    "判断要約はありません。",
+  traceyGeneratingDecisionBrief: "TRACEYが証跡付きの判断要約を生成しています。",
+  noDecisionBriefReturned: "判断要約はありません。",
   unverifiableAiDecisionsRisk:
     "検証できないAI判断はガバナンスリスクになります。",
-  waitWhileTraceyCompiles:
-    "TRACEYが証跡とガバナンス確認を整理しています。",
+  waitWhileTraceyCompiles: "TRACEYが証跡とガバナンス確認を整理しています。",
   adoptStructuredAiTraceability:
     "本格展開前に、構造化されたAIトレーサビリティを導入してください。",
   collectingEvidence: "証跡を収集中…",
@@ -96,6 +89,26 @@ const workspace = {
   overview: "概要",
   attentionView: "要対応",
   lastUpdated: "最終更新",
+
+  access: {
+    deniedTitle: "アクセスが拒否されました",
+    checking: "ワークスペースへのアクセス権を確認しています...",
+    provisionedHint:
+      "このテナントに登録済みのアカウントでサインインしてください。",
+    reason: {
+      loginRequired: "サインインが必要です。",
+      userNotProvisioned:
+        "このワークスペースへのアクセス権が付与されていません。",
+      userInactive: "アカウントは無効です。",
+      tenantMismatch: "このアカウントはこのテナントに属していません。",
+      accessCheckFailed: "現在、ワークスペースへのアクセス権を確認できません。",
+      default: "このワークスペースにアクセスする権限がありません。",
+    },
+    actions: {
+      retry: "再試行",
+      returnToLogin: "ログイン画面へ戻る",
+    },
+  },
 };
 
 export default workspace;

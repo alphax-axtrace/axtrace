@@ -346,7 +346,19 @@ export async function resolveRequestContext(
    * 5. shared portal session tenant
    * 6. null
    */
-  if (hostTenantId) {
+  if (hostPolicy.sharedPortal) {
+    if (sessionTenantId) {
+      resolvedTenantId = sessionTenantId;
+    } else if (queryTenantId) {
+      resolvedTenantId = queryTenantId;
+    } else if (uiTenantHint) {
+      resolvedTenantId = uiTenantHint;
+    } else if (isPlainLocalhost && !hasExplicitSimulationContext) {
+      resolvedTenantId = "demo";
+    } else {
+      resolvedTenantId = hostTenantId;
+    }
+  } else if (hostTenantId) {
     resolvedTenantId = hostTenantId;
   } else if (uiTenantHint) {
     resolvedTenantId = uiTenantHint;
@@ -354,8 +366,6 @@ export async function resolveRequestContext(
     resolvedTenantId = queryTenantId;
   } else if (isPlainLocalhost && !hasExplicitSimulationContext) {
     resolvedTenantId = "demo";
-  } else if (hostPolicy.sharedPortal && sessionTenantId) {
-    resolvedTenantId = sessionTenantId;
   } else {
     resolvedTenantId = null;
   }
@@ -376,8 +386,8 @@ export async function resolveRequestContext(
 
   const hasExplicitTenantContext =
     Boolean(explicitQueryTenantId) ||
-    Boolean(hostTenantId) ||
-    Boolean(uiTenantHint);
+    Boolean(uiTenantHint) ||
+    (Boolean(hostTenantId) && !hostPolicy.sharedPortal);
 
   const shouldInvalidateSession =
     isSessionTenantMismatch &&

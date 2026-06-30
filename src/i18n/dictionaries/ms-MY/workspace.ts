@@ -58,8 +58,7 @@ const workspace = {
   filled: "Diisi",
   totalSlots: "Jumlah Slot",
   unassignedSlotsSample: "Slot Belum Ditugaskan (contoh)",
-  openBoardInspectAssign:
-    "Buka Papan → Semak → Tugaskan untuk menutup jurang",
+  openBoardInspectAssign: "Buka Papan → Semak → Tugaskan untuk menutup jurang",
   noUnassignedListReturned: "Tiada senarai belum ditugaskan dikembalikan.",
   topRuleConflicts: "Konflik Peraturan Utama",
   ruleConflictsHint: "Halangan biasa dikesan daripada output penjadual",
@@ -108,6 +107,27 @@ const workspace = {
   overview: "Gambaran Keseluruhan",
   attentionView: "Perhatian",
   lastUpdated: "Terakhir dikemas kini",
+
+  access: {
+    deniedTitle: "Akses Ditolak",
+    checking: "Sedang menyemak akses ruang kerja...",
+    provisionedHint:
+      "Sila log masuk menggunakan akaun yang telah diperuntukkan untuk penyewa ini.",
+    reason: {
+      loginRequired: "Log masuk diperlukan.",
+      userNotProvisioned:
+        "Akaun anda belum diperuntukkan untuk ruang kerja ini.",
+      userInactive: "Akaun anda tidak aktif.",
+      tenantMismatch: "Akaun anda bukan milik penyewa ini.",
+      accessCheckFailed:
+        "Tidak dapat mengesahkan akses ruang kerja buat masa ini.",
+      default: "Anda tidak mempunyai akses ke ruang kerja ini.",
+    },
+    actions: {
+      retry: "Cuba Lagi",
+      returnToLogin: "Kembali ke Log Masuk",
+    },
+  },
 };
 
 export default workspace;

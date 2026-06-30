@@ -124,7 +124,9 @@ function firstRole(profile: UserProfile | null): string | null {
     return null;
   }
 
-  const role = String(profile.roles[0] || "").trim().toLowerCase();
+  const role = String(profile.roles[0] || "")
+    .trim()
+    .toLowerCase();
   return role || null;
 }
 
@@ -152,9 +154,9 @@ export async function authorizeRequest(
           | Record<string, string | string[] | undefined>
           | URLSearchParams
           | null;
-      }
+      },
 ): Promise<AuthorizationDecision> {
-const context = await resolveRequestContext(input);
+  const context = await resolveRequestContext(input);
 
   /* =========================================================
      Public tenant access
@@ -186,10 +188,10 @@ const context = await resolveRequestContext(input);
     };
   }
 
-const profile = await getUserProfile(
-  context.sessionUser.email,
-  context.sessionUser.provider
-);
+  const profile = await getUserProfile(
+    context.sessionUser.email,
+    context.sessionUser.provider,
+  );
 
   if (!profile) {
     return {
@@ -202,7 +204,11 @@ const profile = await getUserProfile(
     };
   }
 
-  if (context.hostTenantId && profile.tenantId !== context.hostTenantId) {
+  if (
+    context.hostTenantId &&
+    context.sharedPortal !== true &&
+    profile.tenantId !== context.hostTenantId
+  ) {
     return {
       ok: false,
       reason: "tenant_mismatch",
@@ -217,7 +223,9 @@ const profile = await getUserProfile(
     ok: true,
     reason: "allowed",
     resolvedTenantId:
-      context.hostTenantId || profile.tenantId || context.resolvedTenantId,
+      context.sharedPortal === true
+        ? profile.tenantId || context.resolvedTenantId
+        : context.hostTenantId || profile.tenantId || context.resolvedTenantId,
     role: firstRole(profile),
     userProfile: profile,
     context,
